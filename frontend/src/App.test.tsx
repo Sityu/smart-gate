@@ -12,7 +12,7 @@ function setScenario(scenario: string) {
 
 function buttons() {
   return [
-    screen.getByRole('button', { name: /Gate.*full opening/i }),
+    screen.getByRole('button', { name: /By car.*full opening/i }),
     screen.getByRole('button', { name: /On foot/i }),
   ];
 }
@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe('gate controls', () => {
-  it.each([/Gate.*full opening/i, /On foot/i])(
+  it.each([/By car.*full opening/i, /On foot/i])(
     'stops the active %s demo and cancels its pending completion',
     async (name) => {
       render(<App />);
@@ -264,7 +264,7 @@ describe('gate controls', () => {
 
   it.each([
     [/On foot/i, 'Partial opening', 8],
-    [/Gate.*full opening/i, 'Full opening', 12],
+    [/By car.*full opening/i, 'Full opening', 12],
   ])(
     'counts down the %s animation until completion',
     async (name, label, seconds) => {

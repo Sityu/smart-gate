@@ -154,7 +154,7 @@ function GateScreen({
             <span className="control-icon">
               <CarIcon />
             </span>
-            <span className="control-label">Gate</span>
+            <span className="control-label">By car</span>
             <span className="control-caption">Full opening</span>
             {action === 'start' && (
               <span
@@ -195,12 +195,8 @@ function GateScreen({
                   ? 'Unavailable'
                   : `${temperature.toFixed(1)} °C`}
               </p>
-              {temperature !== undefined && (
-                <p className="detail-note">
-                  {stale || observation?.issue
-                    ? 'Last known · simulated'
-                    : 'Simulated'}
-                </p>
+              {temperature !== undefined && (stale || observation?.issue) && (
+                <p className="detail-note">Last known</p>
               )}
             </div>
           </div>

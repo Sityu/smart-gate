@@ -32,7 +32,7 @@ older visual requirements in `smartGate-frontend-handoff.md`:
 
 - Top left: a green/red connection dot and last-opened date/time. Top right:
   authenticated user's name, with email as the fallback.
-- On foot is left, Gate is right; equal heights, Gate wider. Captions are
+- On foot is left, By car is right; equal heights, By car wider. Captions are
   **Partial opening** and **Full opening**.
 - **STOP** is a separate button below them. The owner's latest clarification is
   that this represents **stop behavior**, not a START/STOP toggle.

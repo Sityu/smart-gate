@@ -39,14 +39,13 @@ commands still belong to the backend.
 
 ## Explore the preview
 
-- All interactions use local fixtures, and temperature readings are labeled
-  simulated.
+- All interactions and temperature readings use local fixtures.
 - The dark interface places the smaller **On foot** button (partial opening) on
-  the left and the larger **Gate** button (full opening) on the
+  the left and the larger **By car** button (full opening) on the
   right, with **STOP** underneath. Controls sit near the top, with tighter spacing
   and smaller heights on short screens. Content remains scrollable when needed
   for larger text or unusually small viewports.
-- Gate uses a side-profile car with turning wheels, subtle suspension movement
+- By car uses a side-profile car with turning wheels, subtle suspension movement
   and moving road markings during its demo. On foot alternates the two feet
   independently. Blue highlights the active button and its progress. Reduced-motion preferences
   disable animations.
@@ -89,8 +88,8 @@ commands still belong to the backend.
   A demo completion or online observation never changes this time. Supplied
   timestamps use Hungarian date formatting and a 24-hour clock in the browser's time zone;
   live integration will need authoritative opening history.
-- Device temperature comes from that same observation and is explicitly simulated
-  in this preview. Stale/offline readings are marked last known; missing readings
+- Device temperature comes from that same local sample observation.
+  Stale/offline readings are marked last known; missing readings
   show unavailable. This is the Shelly's internal temperature, not outdoor weather.
 - The top-right account label shows the sample user **Alex Morgan** in the demo.
   The optional `App` user prop accepts a display name, falling back to email or
