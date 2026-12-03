@@ -8,10 +8,19 @@ try {
     options: {
       email: { type: 'string' },
       revoke: { type: 'boolean', default: false },
+      'mock-control': { type: 'string' },
     },
   });
   if (!values.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email))
     throw new Error('Email required');
+  const control = values['mock-control'];
+  if (
+    control !== undefined &&
+    (!['grant', 'revoke'].includes(control) || values.revoke)
+  )
+    throw new Error(
+      'Use --mock-control grant or --mock-control revoke separately from --revoke',
+    );
   const base = 'https://smart-gate.sandorfi-istvan.workers.dev';
   const vars = parseEnv(
     await readFile(new URL('../.dev.vars', import.meta.url), 'utf8'),
@@ -19,20 +28,27 @@ try {
   if (!/^[a-f0-9]{64}$/.test(vars.AUTH_ADMIN_TOKEN ?? ''))
     throw new Error('Run auth:setup');
   const response = await fetch(
-    `${base}/api/v1/admin/${values.revoke ? 'revoke' : 'invites'}`,
+    `${base}/api/v1/admin/${control ? 'mock-control' : values.revoke ? 'revoke' : 'invites'}`,
     {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${vars.AUTH_ADMIN_TOKEN}`,
       },
-      body: JSON.stringify({ email: values.email }),
+      body: JSON.stringify({
+        email: values.email,
+        ...(control ? { enabled: control === 'grant' } : {}),
+      }),
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     },
   );
   if (!response.ok) throw new Error('Admin request failed');
-  if (values.revoke)
+  if (control)
+    console.log(
+      `Mock-control permission ${control === 'grant' ? 'granted' : 'revoked'}.`,
+    );
+  else if (values.revoke)
     console.log(
       'Access revoked, including existing sessions and pending invitations.',
     );
@@ -62,7 +78,7 @@ try {
   }
 } catch {
   console.error(
-    'Auth administration failed. Check --email, local auth setup, and the deployed backend. No credential values are logged.',
+    'Auth administration failed. Check --email, optional --mock-control grant|revoke, local auth setup, and the deployed backend. No credential values are logged.',
   );
   process.exitCode = 1;
 }

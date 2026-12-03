@@ -4,6 +4,12 @@ Updated 2026-12-03. Owner decision: invite-only enrollment and passkey sign-in,
 with phone fingerprint, face recognition or device PIN as user verification.
 Cloudflare Access, email PIN login and Zero Trust onboarding are not used.
 
+The subsequent [mock command contract](backend-mock-commands.md) adds explicit
+mock-control grants, full-opening and STOP endpoints, command tracking and
+history. Its control and last-trigger semantics supersede the read-only slice
+described in the historical verification record below. Real-device control
+remains disabled.
+
 ## Implementation and readiness
 
 The backend implements invitation creation, passkey registration/authentication,
@@ -105,8 +111,9 @@ email when `name` is null; never substitute a sample account.
 
 Status keeps the existing `id`, `simulated`, `online`, `firmware`, `temperature`
 (Celsius), `wifiRssi`, `relayActive`, `gatePosition` and `observedAt` fields. Browser
-responses additionally include `lastTriggeredAt: null`: there is no backend
-motion history yet. Do not invent a last-opened date or infer physical position.
+responses additionally include `lastTriggeredAt`: the latest acknowledged mock
+full-opening request in retained history, otherwise null. This does not establish
+that the gate opened. See the command contract for history retention and outcomes.
 Developer Bearer access remains supported on the same status route, with its
 previous response shape. Device WSS authentication remains separate.
 
@@ -156,22 +163,22 @@ production authentication bypass or test signing key.
 ## Motion and STOP boundary
 
 Owner clarification (2026-12-03): STOP sends exactly the same Shelly command as
-full opening, with the same relay pulse parameters. Both use the shared trigger
-route; no separate Shelly stop RPC is required. STOP remains a separate UI action
+full opening, with the same relay pulse parameters. The dedicated browser `/stop`
+route uses that same pulse; no separate Shelly stop RPC is required. STOP remains a separate UI action
 and intent for scheduling/audit, without starting an opening animation.
 The shared BFT input is state-dependent:
 a pulse cannot guarantee stopping when physical motion/state is unknown. A UI
 animation or RPC acknowledgement cannot resolve that uncertainty.
 
-This slice grants only `read`; motion routes remain absent. The command mapping
-is decided. Before enabling motion, verify a supported way to cancel any pending
-pedestrian second pulse when STOP is requested. STOP must
-not be blocked merely by a UI animation or opening cooldown, and a delayed pulse
-must not fire after it and restart motion. If the hardware cannot support those
-semantics, explicitly resolve the control behavior with the owner before enabling
-it. Preserve STOP intent even though the Shelly command is identical to full opening.
+New and existing users retain only `read` until the local administrator explicitly
+grants mock control. The subsequent command slice supports full opening and STOP
+against the mock. STOP has no animation cooldown but is rejected while a command
+is in flight or the relay is energized; it is never queued. Pedestrian requests
+are recorded and rejected until the installed script and cancellation of its
+second pulse are verified. No delayed pedestrian pulse is scheduled by this backend.
 
-Command IDs, idempotency retention, expiry, actor attribution, outcome queries,
-concurrency and last-use records belong to the subsequent backend slice. It must
-not queue motion offline or replay an ambiguous operation after reconnect.
-Backend deduplication alone cannot guarantee exactly-once physical execution.
+The [mock command contract](backend-mock-commands.md) defines command IDs,
+idempotency retention, expiry, actor attribution, outcome queries, concurrency
+and last-use records. It never queues commands offline or replays an ambiguous
+operation after reconnect. Backend deduplication alone cannot guarantee
+exactly-once physical execution.

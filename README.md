@@ -8,7 +8,9 @@ Object. Recurring cloud cost must stay at 0 HUF on verified Free plans.
 
 The public `GET /health` endpoint reports the API process, not device connectivity
 or physical gate state. M2 adds an authenticated mock-only WebSocket connection
-and a protected, read-only status endpoint. Motion and real-device routes are
+and a protected status endpoint. The browser API now supports mock-only full-opening
+and STOP pulses with durable command tracking, explicit control permission and
+history. Pedestrian requests are tracked but rejected; real-device routes remain
 absent. The physical Shelly remains disconnected; its installed script export
 and native outbound WSS authentication are still pending.
 
@@ -19,7 +21,7 @@ runs on your Mac.
 The cloud mock flow was verified on 2026-12-03, including native `KVS.Get`
 credential verification over headerless WSS, protected status, rejection of
 incorrect credentials/duplicate devices, and stop/restart. Latest deployed
-version: `8a1954b8-fe5a-4d1f-9fe7-c4bce04e1fd1`. All 89 backend tests pass. Run the
+version: `2869ca57-7088-46e6-827e-ff49eff521ef`. All 107 backend tests pass. Run the
 mock on the development Mac to obtain simulated telemetry.
 See the [authentication design and pending hardware checks](device/native-auth.md).
 
@@ -36,6 +38,11 @@ Invite-only passkey enrollment and sign-in are deployed at
 The page supports read-only mock telemetry and logout. The gate-control frontend
 still uses its demo adapter. The owner confirmed phone enrollment, mock status,
 logout and repeat passkey sign-in on 2026-12-03.
+
+The [mock command API contract](backend-mock-commands.md) is deployed and ready
+for frontend wiring, including a dedicated `/api/v1/gates/mock/stop` endpoint.
+It records actor, expiry, idempotency and uncertain outcomes without replaying
+commands after reconnect. STOP and full opening use the same fixed relay pulse.
 
 Use the private local admin CLI to create an email-bound invitation or revoke a
 user. Invitations and credentials stay outside Git; no email-delivery service or

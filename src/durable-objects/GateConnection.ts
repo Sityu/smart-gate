@@ -2,13 +2,19 @@ import { DurableObject } from 'cloudflare:workers';
 import { isRecord, ReadonlyShellyRpc } from '../transport/ReadonlyShellyRpc';
 import { readMockStatus } from '../transport/readMockStatus';
 import { ShellyDeviceAuth } from '../transport/ShellyDeviceAuth';
+import { MockPulseRpc } from '../transport/MockPulseRpc';
+import { CommandJournal } from './CommandJournal';
+import type { CommandInput } from '../commands';
 
 export class GateConnection extends DurableObject<Env> {
   private readonly clients = new Map<WebSocket, ReadonlyShellyRpc>();
   private readonly candidates = new Map<WebSocket, ShellyDeviceAuth>();
+  private readonly pulses = new Map<WebSocket, MockPulseRpc>();
+  private readonly journal: CommandJournal;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.journal = new CommandJournal(ctx.storage.sql);
     for (const socket of ctx.getWebSockets('mock')) {
       const attachment: unknown = socket.deserializeAttachment();
       if (
@@ -113,6 +119,87 @@ export class GateConnection extends DurableObject<Env> {
     }
   }
 
+  command(id: string) {
+    const row = this.journal.get(id);
+    return row ? this.journal.view(row) : null;
+  }
+  history() {
+    return this.journal.history();
+  }
+  lastTriggeredAt() {
+    return this.journal.lastTriggeredAt();
+  }
+  submit(input: CommandInput) {
+    const socket = this.socket();
+    const reply = this.journal.admit(input, !!socket);
+    if (
+      reply.status === 202 &&
+      reply.body.command &&
+      !reply.body.duplicate &&
+      socket
+    )
+      this.ctx.waitUntil(this.execute(reply.body.command.id, input, socket));
+    return reply;
+  }
+  private async execute(id: string, input: CommandInput, socket: WebSocket) {
+    let dispatched = false;
+    const validConnection = () => {
+      if (Date.parse(input.expiresAt) <= Date.now()) {
+        this.journal.transition(id, 'expired', 'COMMAND_EXPIRED');
+        return false;
+      }
+      if (this.socket() !== socket) {
+        this.journal.transition(id, 'rejected', 'DEVICE_OFFLINE');
+        return false;
+      }
+      return true;
+    };
+    try {
+      const status = await this.client(socket).request('Switch.GetStatus');
+      if (status.id !== 0 || typeof status.output !== 'boolean')
+        throw new Error('INVALID_DEVICE_STATUS');
+      if (status.output) {
+        this.journal.transition(id, 'rejected', 'RELAY_ACTIVE');
+        return;
+      }
+      if (
+        !(await this.env.HOUSEHOLD_AUTH.getByName('home').canControlMock(
+          input.actor.id,
+        ))
+      ) {
+        this.journal.transition(id, 'rejected', 'CONTROL_REVOKED');
+        return;
+      }
+      if (!validConnection()) return;
+      this.journal.transition(id, 'dispatching');
+      // Persist uncertainty BEFORE the network side effect. Never retry this operation.
+      await this.ctx.storage.sync();
+      if (!validConnection()) return;
+      let pulse = this.pulses.get(socket);
+      if (!pulse) {
+        pulse = new MockPulseRpc((frame) => socket.send(frame));
+        this.pulses.set(socket, pulse);
+      }
+      dispatched = true;
+      await pulse.pulse();
+      this.journal.transition(id, 'acknowledged');
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (dispatched) {
+        const rejected = code === 'DEVICE_REJECTED';
+        this.journal.transition(
+          id,
+          rejected ? 'failed' : 'unknown',
+          rejected ? code : 'ACKNOWLEDGEMENT_UNCERTAIN',
+        );
+        if (!rejected) this.drop(socket);
+      } else {
+        this.journal.transition(id, 'failed', 'PREFLIGHT_FAILED');
+        if (code !== 'RPC_BUSY') this.drop(socket);
+      }
+    }
+  }
+
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     if (
       typeof message !== 'string' ||
@@ -130,6 +217,7 @@ export class GateConnection extends DurableObject<Env> {
         return;
       }
       this.client(socket).receive(message);
+      this.pulses.get(socket)?.receive(message);
     }
   }
 
@@ -145,6 +233,8 @@ export class GateConnection extends DurableObject<Env> {
     this.candidates.delete(socket);
     this.clients.get(socket)?.disconnect();
     this.clients.delete(socket);
+    this.pulses.get(socket)?.disconnect();
+    this.pulses.delete(socket);
     socket.close(code, 'Connection ended');
   }
 

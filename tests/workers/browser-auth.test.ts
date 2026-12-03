@@ -90,7 +90,7 @@ it('enrolls only an invited address with a verified passkey, then exposes identi
     403,
   );
   expect((await call('/api/v1/gates/mock/trigger', {}, session)).status).toBe(
-    404,
+    403,
   );
 });
 it.each(['https://evil.invalid', 'null'])(

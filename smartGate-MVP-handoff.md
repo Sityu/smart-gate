@@ -1,8 +1,8 @@
 # smartGate — MVP project handoff
 
-**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 native-RPC credential verification and cloud connectivity are verified with a mock; real-device export and native outbound WSS remain pending. Invite-only passkey backend and read-only browser mock status are deployed; the owner confirmed phone enrollment, mock status, logout and repeat passkey sign-in. All 89 backend tests pass; the last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
+**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 native-RPC credential verification and cloud connectivity are verified with a mock; real-device export and native outbound WSS remain pending. Invite-only passkey authentication is deployed and phone-verified. Mock-only full-opening and dedicated STOP endpoints, durable command tracking/history and explicit control grants are deployed in version `2869ca57-7088-46e6-827e-ff49eff521ef`; see [the command contract](backend-mock-commands.md). Pedestrian requests are tracked but rejected until script/cancellation capabilities are verified. All 107 backend tests and 38 frontend tests pass; phone-to-cloud command verification awaits frontend wiring. The last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
 **Roadmap date:** 2026-12-03  
-**Next task:** Resume M2 with real-device export and native WSS feasibility when the Shelly is reconnected; use the cloud mock meanwhile.\
+**Next task:** Wire the deployed mock command contract into the frontend in the separate chat. Resume M2 with real-device export and native WSS feasibility when the Shelly is reconnected; use the cloud mock meanwhile.\
 **Primary delivery target:** M3 — secure remote control through our own backend API, before any React frontend.
 
 ## 1. Project vision and priorities

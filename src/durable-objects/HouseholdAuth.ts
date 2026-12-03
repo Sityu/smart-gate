@@ -38,6 +38,7 @@ export type SessionUser = {
   email: string;
   name: null;
   canReadMock: boolean;
+  canControlMock: boolean;
 };
 const failure = (status: number, error: string): AuthReply => ({
   status,
@@ -65,6 +66,15 @@ export class HouseholdAuth extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL);
     `);
+    if (
+      !this.sql
+        .exec<{ name: string }>('PRAGMA table_info(users)')
+        .toArray()
+        .some((column) => column.name === 'can_control_mock')
+    )
+      this.sql.exec(
+        'ALTER TABLE users ADD COLUMN can_control_mock INTEGER NOT NULL DEFAULT 0',
+      );
   }
   private cleanup() {
     for (const table of ['invitations', 'ceremonies', 'sessions', 'attempts'])
@@ -129,6 +139,24 @@ export class HouseholdAuth extends DurableObject<Env> {
       this.sql.exec('DELETE FROM invitations WHERE email=?', email);
     });
     return { status: 200, body: { revoked: true } };
+  }
+  setMockControl(value: unknown, enabled: unknown): AuthReply {
+    const email = emailAddress(value);
+    if (!email || typeof enabled !== 'boolean')
+      return failure(400, 'INVALID_REQUEST');
+    const changed = this.sql
+      .exec(
+        'UPDATE users SET can_control_mock=? WHERE email=? AND revoked=0 RETURNING id',
+        enabled ? 1 : 0,
+        email,
+      )
+      .toArray();
+    if (!changed.length) return failure(404, 'USER_NOT_FOUND');
+    return { status: 200, body: { canControlMock: enabled } };
+  }
+  canControlMock(userId: string): boolean {
+    const user = this.user(userId);
+    return !!user?.canReadMock && user.canControlMock;
   }
   private invitation(hash: string) {
     return this.sql
@@ -329,8 +357,13 @@ export class HouseholdAuth extends DurableObject<Env> {
   }
   private user(id: string): SessionUser | null {
     const row = this.sql
-      .exec<{ id: string; email: string; can_read_mock: number }>(
-        'SELECT id,email,can_read_mock FROM users WHERE id=? AND revoked=0',
+      .exec<{
+        id: string;
+        email: string;
+        can_read_mock: number;
+        can_control_mock: number;
+      }>(
+        'SELECT id,email,can_read_mock,can_control_mock FROM users WHERE id=? AND revoked=0',
         id,
       )
       .toArray()[0];
@@ -340,6 +373,7 @@ export class HouseholdAuth extends DurableObject<Env> {
           email: row.email,
           name: null,
           canReadMock: row.can_read_mock === 1,
+          canControlMock: row.can_control_mock === 1,
         }
       : null;
   }

@@ -32,6 +32,7 @@ export function startCloudMock(
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let socket: WebSocket;
+  let relayOffAt = 0;
   function connect() {
     if (stopped) return;
     socket = new WebSocket(target, {
@@ -61,11 +62,30 @@ export function startCloudMock(
           request.method === 'KVS.Get' &&
           isRecord(request.params) &&
           request.params.key === 'smartgate_auth';
-        const result = credentialRead
+        const fixedPulse =
+          request.method === 'Switch.Set' &&
+          isRecord(request.params) &&
+          Object.keys(request.params).length === 3 &&
+          request.params.id === 0 &&
+          request.params.on === true &&
+          request.params.toggle_after === 0.5;
+        const wasOn = Date.now() < relayOffAt;
+        const result: Record<string, unknown> = credentialRead
           ? { value: token, etag: 'mock-auth' }
-          : methods.has(request.method) && isRecord(request.params)
-            ? readResult(request.method, request.params)
-            : { code: -103, message: 'Read-only mock method required' };
+          : fixedPulse
+            ? { was_on: wasOn }
+            : methods.has(request.method) && isRecord(request.params)
+              ? readResult(request.method, request.params)
+              : { code: -103, message: 'Mock method not allowed' };
+        // Simulates only relay output and native auto-off, never gate position.
+        if (fixedPulse) relayOffAt = Date.now() + 500;
+        if (request.method === 'Switch.GetStatus' && 'output' in result)
+          result.output = wasOn;
+        if (
+          request.method === 'Shelly.GetStatus' &&
+          isRecord(result['switch:0'])
+        )
+          result['switch:0'].output = wasOn;
         socket.send(
           JSON.stringify({
             id: request.id,

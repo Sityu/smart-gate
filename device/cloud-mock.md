@@ -1,4 +1,4 @@
-# Read-only cloud connectivity with a mock
+# Cloud connectivity with a mock
 
 This is a backend test tool, not a firmware emulator. Device authentication now
 uses a native `KVS.Get` credential read instead of custom handshake headers; see
@@ -10,6 +10,12 @@ The Mac runs a simulated Shelly that opens an outbound WebSocket to the Cloudfla
 backend. The backend sends narrowly allowed read RPC requests over that socket
 when an authenticated reader requests status. No port forwarding or Shelly Cloud
 is involved. This proof connects only the `mock` gate, not the physical `home` gate.
+
+The [mock command API](../backend-mock-commands.md) now additionally permits one
+fixed 500 ms `Switch.Set` pulse through an explicitly authorized browser session.
+Full opening and STOP use identical pulse parameters. The cloud mock simulates
+relay auto-off, not gate position. Its developer-reader credential remains
+read-only, and the separate loopback export mock remains read-only.
 
 ## Run it
 
@@ -75,8 +81,9 @@ rotation rather than treating an edited local file as immediate revocation.
 The tokens cannot be exchanged between roles. Invalid reader credentials return 401. Device verification failures close the provisional socket with code 1008;
 two pending verification slots are allowed, with HTTP 429 when full.
 Missing/shared server configuration fails closed with 503. Query
-parameters are rejected. No generic RPC proxy, motion endpoint, or real-device
-route exists. All status/error responses use `Cache-Control: no-store`.
+parameters are rejected. No generic RPC proxy or real-device route exists. Mock
+control endpoints use separate passkey-session permissions, never these bearer
+tokens. All status/error responses use `Cache-Control: no-store`.
 
 Status is obtained with `Shelly.GetDeviceInfo` and `Shelly.GetStatus`. The RPC
 client additionally permits only `Switch.GetStatus` (id 0), `WiFi.GetStatus`, and

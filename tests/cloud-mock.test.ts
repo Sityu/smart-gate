@@ -3,7 +3,7 @@ import { WebSocketServer } from 'ws';
 import { expect, it } from 'vitest';
 import { startCloudMock } from '../scripts/lib/cloud-mock';
 
-it('authenticates outbound, answers only read RPC, and reconnects after interruption', async () => {
+it('authenticates outbound, limits writes to the fixed pulse, and reconnects after interruption', async () => {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(server, 'listening');
   const address = server.address();
@@ -73,6 +73,38 @@ it('authenticates outbound, answers only read RPC, and reconnects after interrup
       id: 'write1',
       error: { code: -103 },
     });
+    const rpc = async (method: string, params: Record<string, unknown>) => {
+      const received = once(socket, 'message');
+      socket.send(
+        JSON.stringify({
+          id: crypto.randomUUID(),
+          src: 'backend',
+          method,
+          params,
+        }),
+      );
+      return JSON.parse(String((await received)[0]));
+    };
+    expect(
+      await rpc('Switch.Set', { id: 0, on: true, toggle_after: 0.5 }),
+    ).toMatchObject({ result: { was_on: false } });
+    expect(await rpc('Switch.GetStatus', { id: 0 })).toMatchObject({
+      result: { output: true },
+    });
+    expect(await rpc('Shelly.GetStatus', {})).toMatchObject({
+      result: { 'switch:0': { output: true } },
+    });
+    await expect
+      .poll(
+        async () => (await rpc('Switch.GetStatus', { id: 0 })).result.output,
+      )
+      .toBe(false);
+    expect(
+      await rpc('Switch.Set', { id: 0, on: true, toggle_after: 50 }),
+    ).toMatchObject({ error: { code: -103 } });
+    expect(
+      await rpc('Switch.Set', { id: 1, on: true, toggle_after: 0.5 }),
+    ).toMatchObject({ error: { code: -103 } });
     const reconnected = once(server, 'connection');
     socket.terminate();
     const [replacement] = await reconnected;

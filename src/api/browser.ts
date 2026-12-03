@@ -89,7 +89,14 @@ export function createBrowserApi(env: Env) {
     if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
     return c.json({
       user: { id: user.id, email: user.email, name: user.name },
-      gates: user.canReadMock ? [{ id: 'mock', permissions: ['read'] }] : [],
+      gates: user.canReadMock
+        ? [
+            {
+              id: 'mock',
+              permissions: user.canControlMock ? ['read', 'control'] : ['read'],
+            },
+          ]
+        : [],
     });
   });
   const paths = [
@@ -100,6 +107,7 @@ export function createBrowserApi(env: Env) {
     'logout',
     'admin/invites',
     'admin/revoke',
+    'admin/mock-control',
   ];
   for (const action of paths) {
     const path = action.startsWith('admin/')
@@ -116,6 +124,9 @@ export function createBrowserApi(env: Env) {
       const ceremony = getCookie(c, ceremonyCookie) ?? '';
       let reply: AuthReply;
       switch (action) {
+        case 'admin/mock-control':
+          reply = await auth().setMockControl(body.email, body.enabled);
+          break;
         case 'admin/invites':
           reply = await auth().invite(body.email);
           break;

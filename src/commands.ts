@@ -1,0 +1,47 @@
+export type CommandIntent = 'full_open' | 'stop' | 'pedestrian';
+export type CommandState =
+  | 'accepted'
+  | 'dispatching'
+  | 'acknowledged'
+  | 'rejected'
+  | 'expired'
+  | 'failed'
+  | 'unknown';
+export type CommandInput = {
+  actor: { id: string; email: string };
+  key: string;
+  intent: CommandIntent;
+  expiresAt: string;
+};
+export type Command = {
+  id: string;
+  gateId: 'mock';
+  simulated: true;
+  actor: { id: string; email: string };
+  intent: CommandIntent;
+  state: CommandState;
+  reason: string | null;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  dispatchedAt: string | null;
+  acknowledgedAt: string | null;
+  physicalOutcome: 'unknown';
+};
+export type CommandReply = {
+  status: number;
+  body: { command?: Command; duplicate?: boolean; error?: string };
+};
+export type CommandGateway = {
+  origin: string;
+  configured: () => Promise<boolean>;
+  session: (request: Request) => Promise<{
+    id: string;
+    email: string;
+    canReadMock: boolean;
+    canControlMock: boolean;
+  } | null>;
+  submit: (input: CommandInput) => Promise<CommandReply>;
+  command: (id: string) => Promise<Command | null>;
+  history: () => Promise<Command[]>;
+};

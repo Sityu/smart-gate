@@ -230,7 +230,7 @@ it('fails pending reads promptly when the mock disconnects mid-request', async (
 });
 
 it.each([
-  '/api/v1/gates/mock/trigger',
+  '/api/v1/gates/home/trigger',
   '/api/v1/gates/home/status',
   '/rpc/Switch.Set',
 ])('does not expose %s', async (path) => {
