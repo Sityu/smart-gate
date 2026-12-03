@@ -53,7 +53,10 @@ Do not pass an intent in the dedicated STOP or pedestrian body.
 
 ## Response and retry contract
 
-Newly admitted commands return 202 and `Location: /api/v1/commands/<id>`:
+Newly admitted online commands wait for their attempt to finish and return 200
+with the terminal outcome in the original HTTP response. There is no normal-path
+result polling delay. `Location: /api/v1/commands/<id>` still supports recovery
+and later lookup. For example, an acknowledged request returns:
 
 ```json
 {
@@ -64,13 +67,13 @@ Newly admitted commands return 202 and `Location: /api/v1/commands/<id>`:
     "simulated": true,
     "actor": { "id": "user-UUID", "email": "recipient@example.invalid" },
     "intent": "full_open",
-    "state": "accepted",
+    "state": "acknowledged",
     "reason": null,
     "expiresAt": "2026-12-03T19:00:15.000Z",
     "createdAt": "2026-12-03T19:00:00.000Z",
-    "updatedAt": "2026-12-03T19:00:00.000Z",
-    "dispatchedAt": null,
-    "acknowledgedAt": null,
+    "updatedAt": "2026-12-03T19:00:01.000Z",
+    "dispatchedAt": "2026-12-03T19:00:00.500Z",
+    "acknowledgedAt": "2026-12-03T19:00:01.000Z",
     "physicalOutcome": "unknown"
   }
 }
@@ -90,8 +93,18 @@ emails. It is not a public endpoint.
 | `failed`       | Preflight/interruption before send, or explicit device RPC error                               |
 | `unknown`      | A pulse may have been sent; acknowledgement or execution continuity is uncertain               |
 
-Poll a returned command ID while `accepted` or `dispatching` (for example once
-per second, stop on a terminal state, pause while hidden). A UI animation is
+Use the original POST's terminal result immediately. HTTP 200 means the tracked
+attempt finished, not that it succeeded: inspect `state` and `reason`. Relay
+preflight and pulse acknowledgement each have a three-second timeout; the POST
+also includes session checks, durable writes and network overhead. Keep the
+browser's existing ten-second request timeout and uncertain-outcome recovery.
+Tracking continues if the browser disconnects; a client abort never retries or
+cancels a potentially dispatched pulse.
+
+A duplicate arriving while the original is still executing returns 202 and its
+current state without a second pulse. Only this recovery path needs result
+lookups while `accepted` or `dispatching` (for example once per second, stop on
+a terminal state, pause while hidden). A UI animation is
 separate from command state. Never display `acknowledged` as physically open,
 closed or stopped. The result remains queryable when the mock disconnects.
 
@@ -103,15 +116,17 @@ intent or expiry with the same user's key returns 409 `IDEMPOTENCY_CONFLICT`.
 Keys are scoped to actor and gate. A new user action gets a new UUID. Never
 automatically create a new key to retry an ambiguous operation.
 
-| Initial response | Meaning                                                                     |
-| ---------------- | --------------------------------------------------------------------------- |
-| 400              | Invalid body, expiry or missing/invalid UUID key; no command created        |
-| 401 / 403        | Missing session / missing permission or rejected origin; no command created |
-| 409              | Stored `COMMAND_BUSY`, or an `IDEMPOTENCY_CONFLICT` error                   |
-| 410              | Stored `COMMAND_EXPIRED`                                                    |
-| 413 / 415        | Body too large / JSON required; no command created                          |
-| 422              | Stored `PEDESTRIAN_NOT_SUPPORTED`                                           |
-| 503              | Stored `DEVICE_OFFLINE`, or configuration/storage/service failure           |
+| Initial response | Meaning                                                                        |
+| ---------------- | ------------------------------------------------------------------------------ |
+| 200              | Completed attempt; inspect the command state, including failure or uncertainty |
+| 202              | Duplicate of an attempt still executing; no additional pulse                   |
+| 400              | Invalid body, expiry or missing/invalid UUID key; no command created           |
+| 401 / 403        | Missing session / missing permission or rejected origin; no command created    |
+| 409              | Stored `COMMAND_BUSY`, or an `IDEMPOTENCY_CONFLICT` error                      |
+| 410              | Stored `COMMAND_EXPIRED`                                                       |
+| 413 / 415        | Body too large / JSON required; no command created                             |
+| 422              | Stored `PEDESTRIAN_NOT_SUPPORTED`                                              |
+| 503              | Stored `DEVICE_OFFLINE`, or configuration/storage/service failure              |
 
 Tracked rejection responses have the same `{ command, duplicate }` envelope.
 Validation/auth/service errors instead use `{ "error": "CODE" }`. Inspect the
@@ -174,6 +189,25 @@ The developer-reader status response is unchanged.
 
 ## Verification
 
+Direct-acknowledgement update deployed 2026-12-03, version
+`d9de6285-ef05-44e1-9c4a-cccdf36d5499`. Opening and STOP now return their terminal
+outcome on the original POST; the device WebSocket and pulse parameters are
+unchanged. This removes the frontend's normal one-second polling wait and extra
+result-fetch round trip. It does not claim faster physical actuation or a measured
+phone response time. The owner subsequently confirmed on 2026-12-03 that mock
+controls work for both enrolled household accounts after explicit control grants.
+Phone acknowledgement latency after the update has not been measured.
+
+Verification: 56 Node and 53 Workers tests passed, including delayed
+acknowledgements, simultaneous duplicate requests, no second pulse, preflight
+revocation/expiry and timeout/unknown results in the original response. The full
+project check passed; two additional frontend compatibility tests then passed
+with the complete 49-test frontend check. They verify that opening and STOP
+consume the POST acknowledgement immediately and schedule no result lookup.
+Only pending duplicate/recovery requests retain the 202/lookup path.
+
+### Initial command-tracking deployment
+
 Workers tests cover real software-signed passkey sessions, separate control
 permission, same-pulse STOP, idempotency across eviction, command history and
 attribution, preflight expiry/revocation, competing users, relay-active rejection,
@@ -200,7 +234,8 @@ Status probe round trips were 9,463 ms initially and 1,521 ms on a later warm
 read. These are status reads, not command-acknowledgement measurements; the
 desired sub-500 ms command response has not been demonstrated.
 
-Authenticated control behavior is verified in the Workers runtime using real
+Authenticated control behavior was verified in the Workers runtime using real
 software-signed passkey sessions and a simulated device. Phone-to-cloud command
-verification remains pending frontend wiring; no production browser session
-was bypassed or synthesized. Pedestrian and physical-device control remain disabled.
+verification was pending frontend wiring at that deployment; the later owner
+confirmation is recorded above. No production browser session was bypassed or
+synthesized. Pedestrian and physical-device control remain disabled.

@@ -1,10 +1,88 @@
 # smartGate frontend
 
 A mobile-first React, TypeScript, Vite and Tailwind CSS preview for the household's
-single gate. It runs entirely on local fixtures; no login, secrets, device or cloud
-connection is required.
+single gate. Production builds use the authenticated backend; Vite development
+keeps the local fixture demo for UI work.
 
-## Run locally
+## Connected mode
+
+The production build is served at `/` by the existing Worker on the same HTTPS
+origin as `/auth` and `/api/v1/*`. It reads `/api/v1/me`, then
+`/api/v1/gates/mock/status` with the browser's HttpOnly session cookie. Use
+**Sign in with passkey**, complete sign-in on `/auth`, then **Open gate control**.
+The account link opens the same page for sign-out. No credentials enter frontend
+configuration or browser storage.
+
+The account name/email and temperature come from the backend. The backend still
+serves a mock device, identified in the connected status message. **Last triggered**
+uses `lastTriggeredAt` (or an acknowledged full-opening command timestamp), with
+**Unknown** when absent. It never substitutes demo identity, temperature or history.
+Users with `read` and `control` permission can send **By car** and **STOP** to the
+mock device. Readers retain disabled controls. **On foot** stays disabled because
+the backend deliberately rejects partial opening until cancellation is verified.
+
+Full opening posts to `/api/v1/gates/mock/trigger`; STOP uses `/api/v1/gates/mock/stop`.
+Every deliberate action gets a UUID idempotency key and a 15-second dispatch
+expiry. The backend returns the terminal outcome in the original POST response,
+so normal commands need no result polling. A pending duplicate or restored command
+is queried once per second while visible, without overlapping reads.
+STOP is enabled only during the app's active opening
+animation, with fresh online status and control permission. It disables while
+idle, after the opening ends, or after STOP is submitted, without adding an
+opening cooldown. A rejected STOP restores the remaining opening progress so
+it can be tried again explicitly. Backend busy/relay-active rejections are never
+queued or retried automatically. This UI state cannot detect motion started
+with a physical remote or from another phone.
+
+The 12-second animation is UI feedback, not measured motion. An ACK is displayed
+as **request acknowledged**, never as physically opened or stopped. Only an
+acknowledged full-opening request updates **Last triggered**; STOP does not.
+
+Pending request metadata (user ID, key, original body and known command result)
+is kept in tab-scoped sessionStorage until a terminal result. It contains no
+session cookie or credential. A page reload resumes GET lookups when the command
+ID is known. A lost POST response shows **Check opening request** or **Check STOP
+request**; this explicit action reuses the original key and unchanged expiry/body.
+There is no automatic POST replay, offline queue, or new-key retry. If the browser
+cannot store the original request before dispatch, it does not send the command.
+
+Reads have a 10-second timeout, never overlap, refresh no sooner than every 30
+seconds, pause while hidden, and back off failures to 60 then 120 seconds.
+401/403 stop polling; sign-in requires navigating through `/auth`. Observations
+become stale after 45 seconds. Failed reads never keep the online dot green;
+retained temperatures are marked **Last known**. Unmounting aborts pending reads.
+
+From the repository root, `npm run build` builds frontend and authentication
+assets and dry-runs Worker packaging. `npm run dev` serves the combined build
+locally; production passkeys and sessions are tied to the configured HTTPS
+origin, so local runtime tests use synthetic sessions. `npm run deploy` deploys
+both API and frontend assets. It preserves `/auth`, `/health`, `/api/*`, and
+`/devices/*` as Worker routes. No service worker or offline command queue is added.
+
+## Deployment verification
+
+Deployed 2026-12-03 to `https://smart-gate.sandorfi-istvan.workers.dev`, version
+`42982f67-8ad2-4913-823c-787174a25f4b`. The complete project check passed: 56 Node,
+51 Workers and 46 frontend tests, lint, formatting, TypeScript and build checks.
+Live HTTP checks returned 200 for `/`, `/auth`, `/health` and the frontend bundle;
+the published JavaScript hash matches the verified local build. Session, status
+and command-result APIs return 401 with `no-store` when unauthenticated.
+At that deployment, authenticated phone command verification was still pending;
+no browser session was bypassed or synthesized. All connected controls target
+the mock gate only.
+
+The STOP availability update was deployed as
+`7e6c01eb-694e-428b-8337-12c10e3545d1` on 2026-12-03 after all 47 frontend tests,
+lint, formatting, TypeScript and build checks passed. The live page returns 200
+and references the updated frontend bundle.
+
+The direct-acknowledgement update was deployed as
+`d9de6285-ef05-44e1-9c4a-cccdf36d5499`, verified with 109 backend tests and 49
+frontend tests. On 2026-12-03, the owner confirmed that mock controls work for
+both enrolled household accounts after each received explicit control permission.
+Phone acknowledgement latency after this update has not been measured.
+
+## Run the local demo
 
 From the repository root, using the same Node version as the backend:
 
@@ -35,9 +113,9 @@ npm run build:frontend  # writes frontend/dist/, also ignored by Git
 Run `npm run check` for both the backend's original checks and the frontend checks.
 CI installs both packages. Inside `frontend/`, `npm run dev`, `npm test` and
 `npm run test:watch` are also available. The root `dev`, `build` and `deploy`
-commands still belong to the backend.
+commands build and serve the combined frontend and backend.
 
-## Explore the preview
+## Explore the local demo
 
 - All interactions and temperature readings use local fixtures.
 - The dark interface places the smaller **On foot** button (partial opening) on
@@ -57,10 +135,10 @@ commands still belong to the backend.
   live countdown of the animation's remaining seconds.
   After it finishes, feedback asks the user to wait during the cooldown, then
   shows **Ready for another opening** when the opening buttons are available.
-- **STOP** is available whenever the device has a fresh online observation,
-  including while idle or cooling down. It ends any active animation, cancels
-  its pending completion and immediately enables the opening controls. It also
-  clears any remaining cooldown from a completed opening.
+- **STOP** is enabled only while either opening animation is active and the
+  device has a fresh online observation. It is disabled while idle and during
+  the completion cooldown. Pressing it ends the active animation, cancels its
+  pending completion, and immediately enables the opening controls.
   It uses the same START action as Gate, with a separate display intent to stop
   the animation. This preview never sends hardware commands or claims that the
   real gate stopped.
@@ -94,8 +172,7 @@ commands still belong to the backend.
 - The top-right account label shows the sample user **Alex Morgan** in the demo.
   The optional `App` user prop accepts a display name, falling back to email or
   **Not signed in** when no user is supplied. This is a presentation input for
-  future session integration, not authentication or authorization; no browser
-  session API exists yet.
+  the demo only. Connected mode uses the authenticated session instead.
 - There is no activity panel, history API or persistent cache.
 
 ## Code boundaries
@@ -103,29 +180,24 @@ commands still belong to the backend.
 - `src/demo.ts`: frontend telemetry types and abortable, local fixture adapter.
 - `src/useGateDemo.ts`: observation freshness, local demo timing, cancellation
   and repeated-tap protection.
-- `src/App.tsx` and `src/styles.css`: responsive screen, accessible controls and
+- `src/App.tsx`, `src/GateScreen.tsx` and `src/styles.css`: mode selection, responsive screen, accessible controls and
   status announcements. All icons and fonts are local/system assets.
-- `src/App.test.tsx`: meaningful state and interaction tests. Tests reject fetch
+- `src/api.ts`, `src/useLiveGate.ts` and `src/LiveApp.tsx`: authenticated API adapter, bounded status polling and connected screen.
+- `src/useCommand.ts`: idempotent submissions, command lookup, explicit recovery and pending metadata.
+- `src/LiveCommands.test.tsx`: full-opening/STOP requests, permission/freshness guards, ACKs, busy/unknown results and recovery.
+- `src/LiveApp.test.tsx`: session, permissions, freshness, retry, cancellation and unavailable-motion checks.
+- `src/App.test.tsx`: demo state and interaction tests. Tests reject fetch
   and WebSocket use so demo interactions cannot silently become network requests.
 
 Vite does not load environment files. No device or developer tokens belong in this
-project or any `VITE_*` setting. There is no service worker, offline command queue,
-simulated sign-in, or production hosting configuration.
+project or any `VITE_*` setting. Production hosting uses Worker Static Assets and same-origin APIs.
 
-## Backend contracts still needed
+## Backend work still needed
 
-These are integration needs, not implemented endpoints:
+Authenticated mock status, full opening, STOP, and command results are connected.
+See [the mock command contract](../backend-mock-commands.md). Partial opening and
+physical-device control remain unavailable until the backend verifies the installed
+script, cancellation behavior, and hardware acceptance requirements.
 
-1. Browser session discovery, expiry and sign-in/out behavior, plus same-origin
-   hosting or a verified CORS/CSRF policy. Keep developer bearer tokens server-side.
-2. Authorized household gate status, observation timestamps/freshness policy and
-   an agreed mapping for offline, busy, timeout and service errors.
-3. Authorized START and pedestrian commands, idempotency keys, acknowledgments,
-   busy/cooldown behavior and reconciliation of ambiguous outcomes. No automatic
-   retry with a new command ID. STOP uses the same START request as Gate, as
-   specified for this device; it is a separate button intent, not a new command.
-4. Optional activity history and final production asset hosting. Publishing the
-   UI must preserve the existing Worker.
-
-Browser authentication, live motion, phone installability and production hosting
-are pending. The frontend preview does not depend on them.
+Phone installability remains pending; this change adds no PWA manifest or service
+worker. The local demo stays usable independently of live integration.

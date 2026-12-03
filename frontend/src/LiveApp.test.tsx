@@ -1,0 +1,248 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+
+const session = {
+  user: { id: 'user-1', name: null, email: 'owner@example.invalid' },
+  gates: [{ id: 'mock', permissions: ['read'] }],
+};
+const telemetry = {
+  id: 'mock',
+  simulated: true,
+  online: true,
+  firmware: '2.2.0',
+  temperature: 31.7,
+  wifiRssi: -60,
+  relayActive: false,
+  gatePosition: 'unknown',
+  observedAt: '2026-12-03T14:00:00Z',
+  lastTriggeredAt: null,
+};
+let statusCode = 200;
+let statusBody: unknown = telemetry;
+let sessionCode = 200;
+let sessionBody: unknown = session;
+const requests = vi.fn(async (path: string) =>
+  Response.json(path === '/api/v1/me' ? sessionBody : statusBody, {
+    status: path === '/api/v1/me' ? sessionCode : statusCode,
+  }),
+);
+
+async function advance(ms = 0) {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+function renderLive() {
+  return render(<App mode="live" />);
+}
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-03T14:00:00Z'));
+  statusCode = sessionCode = 200;
+  statusBody = { ...telemetry };
+  sessionBody = session;
+  requests.mockClear();
+  vi.stubGlobal('fetch', requests);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('does not overlap a pending read and aborts it on unmount', async () => {
+  let requestSignal: AbortSignal | undefined;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_path: string, options: RequestInit) => {
+      requestSignal = options.signal ?? undefined;
+      return new Promise(() => {});
+    }),
+  );
+  const view = renderLive();
+  await advance(5_000);
+  fireEvent(document, new Event('visibilitychange'));
+  await advance();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /checking your session/i,
+  );
+  view.unmount();
+  expect(requestSignal?.aborted).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('times out a hung request and waits before retrying', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (_path: string, options: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          );
+        }),
+    ),
+  );
+  renderLive();
+  await advance(10_000);
+  expect(screen.getByRole('status')).toHaveTextContent(/service unavailable/i);
+  await advance(59_999);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await advance(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('uses the session and backend telemetry without enabling motion or inventing history', async () => {
+  renderLive();
+  await advance();
+  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent(
+    'owner@example.invalid',
+  );
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '31.7 °C',
+  );
+  expect(screen.getByTestId('device-status')).toHaveTextContent(
+    'Device online',
+  );
+  expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /mock.*controls unavailable/i,
+  );
+  screen.getAllByRole('button').forEach((button) => {
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'false');
+  });
+  expect(requests.mock.calls.map(([path]) => path)).toEqual([
+    '/api/v1/me',
+    '/api/v1/gates/mock/status',
+  ]);
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/v1/me',
+    expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }),
+  );
+});
+
+it('offers passkey sign-in without polling or sample identity when unauthorized', async () => {
+  sessionCode = 401;
+  sessionBody = { error: 'UNAUTHORIZED' };
+  renderLive();
+  await advance(120_000);
+  expect(
+    screen.getByRole('link', { name: /sign in with passkey/i }),
+  ).toHaveAttribute('href', '/auth');
+  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent(
+    'Not signed in',
+  );
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    'Unavailable',
+  );
+  expect(requests).toHaveBeenCalledTimes(1);
+});
+
+it('does not request status without the mock read permission', async () => {
+  sessionBody = { ...session, gates: [] };
+  renderLive();
+  await advance(120_000);
+  expect(screen.getByRole('status')).toHaveTextContent(/no access/i);
+  expect(requests).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [503, 'DEVICE_OFFLINE', /Device offline/, /Available/],
+  [503, 'AUTH_UNAVAILABLE', /Status unknown/, /Unavailable/],
+  [504, 'RPC_TIMEOUT', /Status unknown/, /Available/],
+])(
+  'distinguishes %s %s from fresh device connectivity',
+  async (code, error, device, service) => {
+    statusCode = code;
+    statusBody = { error };
+    renderLive();
+    await advance();
+    expect(screen.getByTestId('device-status')).toHaveTextContent(device);
+    expect(screen.getByTestId('service-status')).toHaveTextContent(service);
+    expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+      'Unavailable',
+    );
+  },
+);
+
+it('refreshes no sooner than 30 seconds and stops after session expiry', async () => {
+  renderLive();
+  await advance(29_999);
+  expect(requests).toHaveBeenCalledTimes(2);
+  statusCode = 401;
+  statusBody = { error: 'UNAUTHORIZED' };
+  await advance(1);
+  expect(
+    screen.getByRole('link', { name: /sign in with passkey/i }),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    'Unavailable',
+  );
+  await advance(120_000);
+  expect(requests).toHaveBeenCalledTimes(3);
+});
+
+it('pauses reads while hidden, marks 45-second observations stale, and cleans up', async () => {
+  const view = renderLive();
+  await advance();
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  await advance(45_000);
+  expect(requests).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('device-status')).toHaveTextContent(
+    'Device status stale',
+  );
+  visibility.mockReturnValue('visible');
+  statusBody = {
+    ...telemetry,
+    temperature: 32,
+    observedAt: new Date().toISOString(),
+  };
+  fireEvent(document, new Event('visibilitychange'));
+  await advance();
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '32.0 °C',
+  );
+  view.unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('backs off failed reads and retains only a marked last-known temperature', async () => {
+  renderLive();
+  await advance();
+  statusCode = 503;
+  statusBody = { error: 'DEVICE_OFFLINE' };
+  await advance(30_000);
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    /31.7 °C.*Last known/,
+  );
+  await advance(59_999);
+  expect(requests).toHaveBeenCalledTimes(3);
+  await advance(1);
+  expect(requests).toHaveBeenCalledTimes(4);
+  await advance(119_999);
+  expect(requests).toHaveBeenCalledTimes(4);
+  await advance(1);
+  expect(requests).toHaveBeenCalledTimes(5);
+});
+
+it.each([
+  { ...telemetry, temperature: '31.7' },
+  { ...telemetry, observedAt: 'not-a-date' },
+  { ...telemetry, observedAt: '2099-01-01T00:00:00Z' },
+])('rejects malformed or future telemetry', async (value) => {
+  statusBody = value;
+  renderLive();
+  await advance();
+  expect(screen.getByTestId('device-status')).toHaveTextContent(
+    'Status unknown',
+  );
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    'Unavailable',
+  );
+});

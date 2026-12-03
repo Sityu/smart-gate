@@ -67,6 +67,7 @@ async function device(mode = 'ack') {
   const socket = upgraded.webSocket!;
   sockets.push(socket);
   const pulses: Array<Record<string, unknown>> = [];
+  const acknowledgements: Array<Record<string, unknown>> = [];
   let preflight = true;
   const held: Array<Record<string, unknown>> = [];
   function reply(
@@ -89,6 +90,10 @@ async function device(mode = 'ack') {
       reply(request, { value: '1'.repeat(64), etag: 'fixture' });
     else if (request.method === 'Switch.Set') {
       pulses.push(request);
+      if (mode === 'held-ack') {
+        acknowledgements.push(request);
+        return;
+      }
       if (mode === 'silent') return;
       if (mode === 'disconnect') {
         socket.close();
@@ -133,6 +138,10 @@ async function device(mode = 'ack') {
   return {
     socket,
     pulses,
+    acknowledge() {
+      for (const request of acknowledgements.splice(0))
+        reply(request, { was_on: false });
+    },
     hold() {
       preflight = false;
     },
@@ -213,9 +222,8 @@ it('persists an attributed command, dispatches one fixed pulse, and returns it o
   const input = body();
   const key = crypto.randomUUID();
   const response = await submit(session, input, key);
-  expect(response.status).toBe(202);
-  const { command: accepted } = await response.json<{ command: Command }>();
-  const done = await settled(accepted.id, session);
+  expect(response.status).toBe(200);
+  const { command: done } = await response.json<{ command: Command }>();
   expect(done).toMatchObject({
     state: 'acknowledged',
     intent: 'full_open',
@@ -263,9 +271,9 @@ it('uses exactly the same pulse for STOP without an opening-animation cooldown',
             crypto.randomUUID(),
           )
         : await submit(session, body(intent));
-    expect(r.status).toBe(202);
+    expect(r.status).toBe(200);
     const { command } = await r.json<{ command: Command }>();
-    expect(await settled(command.id, session)).toMatchObject({
+    expect(command).toMatchObject({
       state: 'acknowledged',
       intent,
     });
@@ -291,6 +299,58 @@ it('records offline and expired requests without queuing a pulse on reconnect', 
   expect(await expired.json()).toMatchObject({ command: { state: 'expired' } });
   expect(mock.pulses).toHaveLength(0);
 });
+it.each(['full_open', 'stop'])(
+  'returns %s acknowledgement in the original response without resending an in-flight duplicate',
+  async (intent) => {
+    const { session } = await user();
+    const mock = await device('held-ack');
+    const input = body(intent);
+    const key = crypto.randomUUID();
+    const send = () =>
+      intent === 'stop'
+        ? call(
+            '/api/v1/gates/mock/stop',
+            { expiresAt: input.expiresAt },
+            session,
+            key,
+          )
+        : submit(session, input, key);
+    let responded = false;
+    const original = send().then((response) => {
+      responded = true;
+      return response;
+    });
+    await expect.poll(() => mock.pulses.length).toBe(1);
+    const duplicate = await send();
+    expect(duplicate.status).toBe(202);
+    const pending = await duplicate.json<{
+      command: Command;
+      duplicate: boolean;
+    }>();
+    expect(pending).toMatchObject({
+      duplicate: true,
+      command: { state: 'dispatching' },
+    });
+    expect(responded).toBe(false);
+    expect((await submit(session, body())).status).toBe(409);
+    mock.acknowledge();
+    const response = await original;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      duplicate: false,
+      command: {
+        id: pending.command.id,
+        state: 'acknowledged',
+        acknowledgedAt: expect.any(String),
+      },
+    });
+    expect(await (await send()).json()).toMatchObject({
+      duplicate: true,
+      command: { id: pending.command.id, state: 'acknowledged' },
+    });
+    expect(mock.pulses).toHaveLength(1);
+  },
+);
 it('tracks unsupported pedestrian requests without inventing a timer or script RPC', async () => {
   const { session } = await user();
   const mock = await device();
@@ -319,7 +379,8 @@ it.each(['silent', 'disconnect', 'malformed'])(
     const key = crypto.randomUUID();
     const r = await submit(session, input, key);
     const { command } = await r.json<{ command: Command }>();
-    expect((await settled(command.id, session)).state).toBe('unknown');
+    expect(r.status).toBe(200);
+    expect(command.state).toBe('unknown');
     await device();
     const retry = await submit(session, input, key);
     expect(await retry.json()).toMatchObject({
@@ -344,8 +405,7 @@ it('serializes competing users and rechecks revocation before sending a pulse', 
   const second = await user(true, 'second@example.invalid');
   const mock = await device();
   mock.hold();
-  const first = await submit(owner.session);
-  const { command } = await first.json<{ command: Command }>();
+  const first = submit(owner.session);
   await expect.poll(() => mock.held.length).toBe(1);
   const competing = await submit(second.session);
   expect(competing.status).toBe(409);
@@ -357,7 +417,8 @@ it('serializes competing users and rechecks revocation before sending a pulse', 
     true,
   );
   mock.release();
-  expect(await settled(command.id, second.session)).toMatchObject({
+  const { command } = await (await first).json<{ command: Command }>();
+  expect(command).toMatchObject({
     state: 'rejected',
     reason: 'CONTROL_REVOKED',
   });
@@ -378,15 +439,15 @@ it('expires during preflight without sending a pulse', async () => {
   const { session } = await user();
   const mock = await device();
   mock.hold();
-  const response = await submit(
+  const response = submit(
     session,
     body('full_open', new Date(Date.now() + 500).toISOString()),
   );
-  const { command } = await response.json<{ command: Command }>();
   await expect.poll(() => mock.held.length).toBe(1);
   await new Promise((resolve) => setTimeout(resolve, 550));
   mock.release();
-  expect(await settled(command.id, session)).toMatchObject({
+  const { command } = await (await response).json<{ command: Command }>();
+  expect(command).toMatchObject({
     state: 'expired',
     reason: 'COMMAND_EXPIRED',
   });

@@ -129,7 +129,7 @@ export class GateConnection extends DurableObject<Env> {
   lastTriggeredAt() {
     return this.journal.lastTriggeredAt();
   }
-  submit(input: CommandInput) {
+  async submit(input: CommandInput) {
     const socket = this.socket();
     const reply = this.journal.admit(input, !!socket);
     if (
@@ -137,8 +137,18 @@ export class GateConnection extends DurableObject<Env> {
       reply.body.command &&
       !reply.body.duplicate &&
       socket
-    )
-      this.ctx.waitUntil(this.execute(reply.body.command.id, input, socket));
+    ) {
+      const id = reply.body.command.id;
+      const execution = this.execute(id, input, socket);
+      // Keep tracking if the browser disconnects, but return the actual outcome
+      // on this request when it stays connected. No polling delay on the normal path.
+      this.ctx.waitUntil(execution);
+      await execution;
+      return {
+        status: 200,
+        body: { command: this.command(id)!, duplicate: false },
+      };
+    }
     return reply;
   }
   private async execute(id: string, input: CommandInput, socket: WebSocket) {

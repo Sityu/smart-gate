@@ -6,7 +6,18 @@ asked for this handoff when the endpoint audit found missing contracts.
 
 Shared checkout: `/Users/isandorfi/DEV/sityu/git/smart-gate`.
 
-## What exists today
+## Integration update
+
+The passkey/session and read-only mock-status contracts in `backend-browser-plan.md`
+are now implemented. The frontend connects production builds to those endpoints,
+serves its assets through the existing Worker, and now connects full opening and
+STOP to the mock command contract in `backend-mock-commands.md`. Partial opening
+remains disabled; physical-device control is not enabled.
+Vite development retains the local demo. The endpoint audit below records the
+original handoff state; the remaining handback needed is partial-opening support with verified
+STOP cancellation, plus physical-device acceptance. No real motion is enabled.
+
+## Original endpoint audit
 
 This audit is based on the current working tree, including uncommitted backend
 work, rather than a fresh production probe. Sources: `src/api/app.ts`,
@@ -43,10 +54,12 @@ older visual requirements in `smartGate-frontend-handoff.md`:
 - Full opening's animation is **12 seconds**. On foot's animation is **8 seconds**;
   its two feet move independently, with no trailing footprints. These are UI
   timings, not proof of motion, device completion, or measured gate position.
-- STOP is available whenever the device is online, including when no animation
-  is running, because motion may have been started with a physical remote.
+- Latest owner decision: STOP is enabled only during an active opening in the
+  app, with fresh online status and control permission. It is disabled while
+  idle and after opening finishes or STOP is submitted. The app does not infer
+  remote-started physical motion from telemetry.
 - After STOP, both opening buttons become available immediately; no frontend
-  cooldown follows STOP, and any existing opening cooldown is cleared.
+  cooldown follows STOP. STOP is unavailable during the normal completion cooldown.
 - The owner removed the visible "Gate position unknown" sentence. Physical
   position still cannot be inferred from connectivity, relay output, or an ACK.
 

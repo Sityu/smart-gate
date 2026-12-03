@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react';
+import { ApiError, readSession, readStatus } from './api';
+import type { Session } from './api';
+import type { GateObservation } from './demo';
+
+type LiveState = {
+  canControl?: boolean;
+  user?: Session['user'];
+  observation: GateObservation | null;
+  refreshing: boolean;
+  message: string;
+  needsSignIn: boolean;
+  lastTriggeredAt?: string;
+};
+
+export function useLiveGate() {
+  const [state, setState] = useState<LiveState>({
+    observation: null,
+    refreshing: true,
+    needsSignIn: false,
+    message: 'Checking your session…',
+  });
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    let disposed = false;
+    let stopped = false;
+    let pending = false;
+    let failures = 0;
+    let nextReadAt = 0;
+    let session: Session | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+
+    const pageVisible = () => document.visibilityState !== 'hidden';
+
+    async function refresh() {
+      if (disposed || stopped || pending || !pageVisible()) return;
+      if (Date.now() < nextReadAt) {
+        timer = setTimeout(refresh, nextReadAt - Date.now());
+        return;
+      }
+      pending = true;
+      controller = new AbortController();
+      timeout = setTimeout(() => controller?.abort(), 10_000);
+      try {
+        session ??= await readSession(controller.signal);
+        if (disposed) return;
+        if (
+          !session.gates.some(
+            (gate) => gate.id === 'mock' && gate.permissions.includes('read'),
+          )
+        )
+          throw new ApiError(403, 'FORBIDDEN');
+        setState((previous) => ({
+          ...previous,
+          user: session?.user,
+          message: 'Checking device…',
+        }));
+        const status = await readStatus(controller.signal);
+        if (disposed) return;
+        failures = 0;
+        setState({
+          canControl: session.gates.some(
+            (gate) =>
+              gate.id === 'mock' && gate.permissions.includes('control'),
+          ),
+          user: session.user,
+          refreshing: false,
+          needsSignIn: false,
+          observation: {
+            telemetry: status,
+            device: status.online ? 'online' : 'offline',
+            service: 'available',
+            issue: status.online ? undefined : 'offline',
+          },
+          lastTriggeredAt: status.lastTriggeredAt ?? undefined,
+          message: status.online
+            ? 'Mock device connected. Controls unavailable.'
+            : 'Device offline.',
+        });
+      } catch (error) {
+        if (disposed) return;
+        failures++;
+        const unauthorized = error instanceof ApiError && error.status === 401;
+        const forbidden = error instanceof ApiError && error.status === 403;
+        stopped = unauthorized || forbidden;
+        const code = error instanceof ApiError ? error.code : 'NETWORK_ERROR';
+        const offline = code === 'DEVICE_OFFLINE';
+        const busy = code === 'RPC_BUSY';
+        const timedOut = code === 'RPC_TIMEOUT';
+        const message = unauthorized
+          ? 'Sign in to view your gate.'
+          : forbidden
+            ? 'Your account has no access to this gate.'
+            : offline
+              ? 'Device offline. Retrying…'
+              : busy
+                ? 'Device busy. Retrying…'
+                : timedOut
+                  ? 'Device did not respond. Retrying…'
+                  : 'Service unavailable. Retrying…';
+        setState((previous) => ({
+          user: unauthorized ? undefined : session?.user,
+          needsSignIn: unauthorized,
+          refreshing: false,
+          message,
+          lastTriggeredAt: stopped ? undefined : previous.lastTriggeredAt,
+          observation: {
+            telemetry: stopped ? undefined : previous.observation?.telemetry,
+            device: offline ? 'offline' : 'unknown',
+            service:
+              stopped || offline || busy || timedOut
+                ? 'available'
+                : 'unavailable',
+            issue: unauthorized
+              ? 'unauthorized'
+              : offline
+                ? 'offline'
+                : busy
+                  ? 'busy'
+                  : timedOut
+                    ? 'timeout'
+                    : 'failure',
+          },
+        }));
+      } finally {
+        clearTimeout(timeout);
+        pending = false;
+        if (!disposed && !stopped) {
+          const delay = failures
+            ? Math.min(120_000, 30_000 * 2 ** Math.min(failures, 2))
+            : 30_000;
+          nextReadAt = Date.now() + delay;
+          if (pageVisible()) timer = setTimeout(refresh, delay);
+        }
+      }
+    }
+    function visibilityChanged() {
+      setNow(Date.now());
+      clearTimeout(timer);
+      if (pageVisible()) void refresh();
+    }
+    const clock = setInterval(() => setNow(Date.now()), 1_000);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    void refresh();
+    return () => {
+      disposed = true;
+      controller?.abort();
+      clearTimeout(timer);
+      clearTimeout(timeout);
+      clearInterval(clock);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
+  }, []);
+
+  const observedAt = state.observation?.telemetry?.observedAt;
+  const stale = !!observedAt && now - Date.parse(observedAt) >= 45_000;
+  return { ...state, stale, now };
+}

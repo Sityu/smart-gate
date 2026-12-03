@@ -494,3 +494,18 @@ h1 {
     transition: none !important;
   }
 }
+.account-link {
+  color: #8db9ff;
+  font-size: 0.75rem;
+  text-underline-offset: 3px;
+}
+
+.recovery-button {
+  display: block;
+  margin: 0.5rem auto;
+  padding: 0.5rem 1rem;
+  border: 1px solid #8db9ff;
+  border-radius: 0.5rem;
+  color: #8db9ff;
+  background: transparent;
+}

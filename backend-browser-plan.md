@@ -15,7 +15,9 @@ remains disabled.
 The backend implements invitation creation, passkey registration/authentication,
 server-side sessions, logout, revocation and authorized mock telemetry. The
 separate `/auth` page allows enrollment and read-only verification; the gate-control
-frontend remains a demo until its adapter is connected. On 2026-12-03, the owner
+frontend now has a same-origin session/status adapter and static-asset hosting
+configuration. Production builds use that adapter; Vite development retains the
+fixture demo. Frontend deployment is tracked separately from the backend version below. On 2026-12-03, the owner
 confirmed phone enrollment, reading mock status, logout and passkey sign-in again
 all work. No gate motion is enabled.
 
@@ -40,7 +42,7 @@ registration options requiring discoverable credentials and user verification;
 an invalid proof returned 401 without enrolling an account. No real user passkey
 has been registered by the agent. The owner subsequently confirmed successful
 phone enrollment, mock status, logout and repeat passkey sign-in on 2026-12-03.
-This validates the first user; second-user enrollment remains pending. No
+Both household users have now enrolled, and the owner confirmed mock controls work for both after explicit control grants on 2026-12-03. No
 credentials or recipient addresses are included in repository-visible files.
 
 ## Enrollment and administration

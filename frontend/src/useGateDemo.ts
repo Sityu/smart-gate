@@ -95,6 +95,7 @@ export function useGateDemo(scenario: Scenario) {
       return;
     // STOP uses the same START command; intent only changes the local demo.
     if (intent === 'stop') {
+      if (!action || !actionEndsAt || Date.now() >= actionEndsAt) return;
       finishDemo('stopped');
       return;
     }
@@ -122,7 +123,7 @@ export function useGateDemo(scenario: Scenario) {
         : Math.max(0, Math.ceil((actionEndsAt - now) / 1_000)),
     result,
     canSimulate,
-    canStop: deviceReady,
+    canStop: deviceReady && action !== null,
     simulate,
   };
 }

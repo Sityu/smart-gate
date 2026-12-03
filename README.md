@@ -21,7 +21,7 @@ runs on your Mac.
 The cloud mock flow was verified on 2026-12-03, including native `KVS.Get`
 credential verification over headerless WSS, protected status, rejection of
 incorrect credentials/duplicate devices, and stop/restart. Latest deployed
-version: `2869ca57-7088-46e6-827e-ff49eff521ef`. All 107 backend tests pass. Run the
+version: `d9de6285-ef05-44e1-9c4a-cccdf36d5499`. All 109 backend tests pass. Run the
 mock on the development Mac to obtain simulated telemetry.
 See the [authentication design and pending hardware checks](device/native-auth.md).
 
@@ -35,12 +35,12 @@ continues independently in the original chat.
 
 Invite-only passkey enrollment and sign-in are deployed at
 [the auth verification page](https://smart-gate.sandorfi-istvan.workers.dev/auth).
-The page supports read-only mock telemetry and logout. The gate-control frontend
-still uses its demo adapter. The owner confirmed phone enrollment, mock status,
+The page supports read-only mock telemetry and logout. Production frontend builds
+connect to the same session and mock-status API; Vite development keeps the demo.
+Connected controllers can use full opening and STOP against the mock; partial opening remains disabled. The owner confirmed phone enrollment, mock status,
 logout and repeat passkey sign-in on 2026-12-03.
 
-The [mock command API contract](backend-mock-commands.md) is deployed and ready
-for frontend wiring, including a dedicated `/api/v1/gates/mock/stop` endpoint.
+The [mock command API contract](backend-mock-commands.md) is deployed and connected to the frontend, including a dedicated `/api/v1/gates/mock/stop` endpoint.
 It records actor, expiry, idempotency and uncertain outcomes without replaying
 commands after reconnect. STOP and full opening use the same fixed relay pulse.
 
@@ -113,8 +113,9 @@ npm run dev:frontend
 
 Open <http://127.0.0.1:5173>. Dependencies stay in the Git-ignored
 `frontend/node_modules/` directory. See the [frontend README](frontend/README.md)
-for demo scenarios, checks and pending browser API contracts. Real motion is
-unavailable; all demo interactions stay in the browser.
+for demo scenarios and connected mode. Production builds serve the frontend at
+`/` on the existing Worker, using passkey sessions and read-only mock status.
+Real motion remains unavailable; local demo interactions stay in the browser.
 
 ## Checks
 

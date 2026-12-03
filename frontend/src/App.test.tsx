@@ -63,7 +63,7 @@ describe('gate controls', () => {
       fireEvent.click(stop);
       expect(stop).toHaveFocus();
       expect(active).toHaveAttribute('aria-busy', 'false');
-      expect(stop).toHaveAttribute('aria-disabled', 'false');
+      expect(stop).toHaveAttribute('aria-disabled', 'true');
       expect(screen.getByRole('status')).toHaveTextContent(
         /ready for another opening/i,
       );
@@ -80,29 +80,28 @@ describe('gate controls', () => {
     },
   );
 
-  it('allows STOP whenever the device is online, including idle and cooldown', async () => {
+  it.each([
+    [0, 12_000],
+    [1, 8_000],
+  ])('enables STOP only during opening %s', async (index, duration) => {
     render(<App />);
     await advance();
     const stop = screen.getByRole('button', { name: 'STOP' });
-    expect(stop).toHaveAttribute('aria-disabled', 'false');
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(stop);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /ready for another opening/i,
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(/ready to open/i);
+    fireEvent.click(buttons()[index]);
     expect(stop).toHaveAttribute('aria-disabled', 'false');
-    buttons().forEach((button) =>
-      expect(button).toHaveAttribute('aria-disabled', 'false'),
-    );
-    fireEvent.click(buttons()[0]);
-    await advance(12_000);
+    await advance(duration);
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(stop);
     expectUnavailable();
-    expect(stop).toHaveAttribute('aria-disabled', 'false');
-    fireEvent.click(stop);
+    expect(screen.getByRole('status')).toHaveTextContent(/please wait/i);
+    await advance(2_000);
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
     buttons().forEach((button) =>
       expect(button).toHaveAttribute('aria-disabled', 'false'),
     );
-    fireEvent.click(buttons()[1]);
-    expect(buttons()[1]).toHaveAttribute('aria-busy', 'true');
   });
 
   it('does not infer an opening time from telemetry or a completed demo', async () => {
@@ -225,7 +224,7 @@ describe('gate controls', () => {
     );
     expect(screen.getByRole('button', { name: 'STOP' })).toHaveAttribute(
       'aria-disabled',
-      'false',
+      'true',
     );
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
