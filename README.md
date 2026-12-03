@@ -11,6 +11,10 @@ M1 provides a public `GET /health` endpoint and the project tooling. The
 device behavior yet. No gate status, WebSocket, or motion routes are exposed.
 Health reports the API process, not device connectivity or physical gate state.
 
+M2 now has a local read-only Shelly mock, a transport-neutral RPC client, and a
+private script-export tool. The physical Shelly is disconnected; real script
+export and authenticated remote WSS connectivity remain pending.
+
 The GitHub repository is public by the owner's subsequent decision. The
 [handoff](smartGate-MVP-handoff.md) records the roadmap and verified progress.
 
@@ -69,6 +73,12 @@ secrets belong. `.idea/` is also ignored.
 
 ## Checks
 
+To develop without hardware, run `npm run mock:shelly` in one terminal and
+`npm run mock:probe` in another. See [device instructions](device/README.md) for
+the simulated export and the later real-device backup. This mock is local;
+the deployed backend continues to run on Cloudflare. No credentials are needed
+for mock development, and no credentials are uploaded to GitHub.
+
 ```bash
 npm run check
 ```
@@ -124,7 +134,9 @@ authentication are the next milestones; see the handoff for their prerequisites.
 - `src/api/app.ts`: HTTP routes, also exercised directly by Vitest.
 - `src/api/index.ts`: Worker entry point and Durable Object export.
 - `src/durable-objects/GateConnection.ts`: connection object reserved for M2.
-- `tests/`: API contract tests.
-- `device/`: instructions for capturing the verified installed script.
+- `src/transport/ReadonlyShellyRpc.ts`: provider-neutral read-only RPC client.
+- `scripts/`: local Shelly mock, telemetry probe, and private script exporter.
+- `tests/`: API, RPC correlation, disconnect, and mock export/connectivity tests.
+- `device/`: mock and real-device export instructions; ignored private backups.
 - `wrangler.jsonc`: runtime configuration, binding, and SQLite migration.
 - `.github/workflows/`: CI checks only; deployment runs locally.

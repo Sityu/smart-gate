@@ -2,7 +2,15 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', '.wrangler/**', '.idea/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'coverage/**',
+      '.wrangler/**',
+      '.idea/**',
+      'device/private-exports/**',
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.recommended,
 );

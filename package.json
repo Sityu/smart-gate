@@ -7,6 +7,9 @@
     "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
+    "mock:shelly": "tsx scripts/mock-shelly.ts",
+    "mock:probe": "tsx scripts/probe-mock.ts",
+    "device:export": "bash scripts/export-shelly.sh",
     "dev": "wrangler dev --local",
     "build": "wrangler deploy --dry-run --outdir dist",
     "deploy": "wrangler deploy",
@@ -29,11 +32,15 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261201.1",
     "@eslint/js": "10.0.1",
+    "@types/node": "22.20.7",
+    "@types/ws": "8.18.2",
     "eslint": "10.16.0",
     "prettier": "3.10.2",
+    "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2",
-    "wrangler": "4.170.0"
+    "wrangler": "4.170.0",
+    "ws": "8.23.0"
   }
 }

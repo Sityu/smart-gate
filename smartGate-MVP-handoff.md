@@ -1,6 +1,6 @@
 # smartGate — MVP project handoff
 
-**Status:** Local gate control is working; M1 backend is deployed and GitHub CI passes. Device-script export remains pending. Deployment runs locally; no credentials may be uploaded to GitHub.\
+**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed and GitHub CI passes. M2 local mock/export tooling is implemented; real-device export and authenticated remote WSS remain pending. Deployment runs locally; no credentials may be uploaded to GitHub.\
 **Roadmap date:** 2026-12-03  
 **Next task:** Complete remaining M1 setup and start M2 — read-only remote connectivity proof of concept.\
 **Primary delivery target:** M3 — secure remote control through our own backend API, before any React frontend.
@@ -175,7 +175,7 @@ The device initiates and maintains the WSS connection; it is not exposed directl
 |---|---|---|---|
 | M0 | Local hardware prototype | local prototype | Functionally complete; hardware safety/antenna still open |
 | M1 | Project foundation | v0.1.0 | Cloud backend live via local Wrangler deployment, CI passing; device export pending |
-| M2 | Remote device connectivity | v0.2.0 | Not started; authenticated WSS read-only telemetry |
+| M2 | Remote device connectivity | v0.2.0 | In progress: offline mock/export tooling; authenticated remote WSS pending |
 | **M3** | **Secure remote gate control API** | **v0.3.0** | **First usable remote backend via curl** |
 | M4 | Invitation-only shared access | v0.4.0 | Both users independently authenticated |
 | M5 | Mobile PWA | v0.5.0 | Both phones use the app |
@@ -233,6 +233,17 @@ smartgate/
 ### M2 — Remote Shelly connectivity (read-only)
 
 **Goal:** establish and authenticate the remote connection before adding any motion logic.
+
+Offline groundwork (2026-12-03): the owner disconnected the Shelly and requested
+a mock. `npm run mock:shelly` starts a loopback-only read-only HTTP/WebSocket
+fixture; `npm run mock:probe` reads simulated telemetry. A provider-neutral RPC
+client correlates replies, limits outstanding requests, times out without retries,
+rejects write methods, and fails pending reads on disconnect. Notifications are
+ignored until a validated notification handler is implemented. The export tool
+uses Digest SHA-256 and saves private, Git-ignored snapshots. See
+[device instructions](device/README.md). Local inbound mock WebSockets do not
+prove native outbound WSS, device authentication, hibernation, or mobile access.
+No real script was exported or device configuration changed during this work.
 
 - [ ] Implement device WSS endpoint and Durable Object connection registry; verify device identity and reject unauthorized/duplicate connections appropriately.
 - [ ] Configure outbound WSS with certificate validation after checking actual `Ws.GetConfig`/`Ws.GetStatus`.

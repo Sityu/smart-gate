@@ -5,3 +5,4 @@ coverage/
 .idea/
 package-lock.json
 smartGate-MVP-handoff.md
+device/private-exports/
