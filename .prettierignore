@@ -7,3 +7,4 @@ package-lock.json
 smartGate-MVP-handoff.md
 device/private-exports/
 src/worker-configuration.d.ts
+.auth/

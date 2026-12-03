@@ -1,70 +1,157 @@
-# Browser integration: backend plan
+# Browser authentication and read-only mock status
 
-Updated 2026-12-03 after reviewing
-[the frontend handoff](frontend/backend-integration-handoff.md).
+Updated 2026-12-03. Owner decision: invite-only enrollment and passkey sign-in,
+with phone fingerprint, face recognition or device PIN as user verification.
+Cloudflare Access, email PIN login and Zero Trust onboarding are not used.
 
-## Readiness
+## Implementation and readiness
 
-Browser integration is **not ready**. The deployed backend supports a developer
-reader token and an authenticated mock device only. Native device authentication
-does not authenticate a browser user. The latest mock deployment and evidence
-are recorded in [device/native-auth.md](device/native-auth.md).
+The backend implements invitation creation, passkey registration/authentication,
+server-side sessions, logout, revocation and authorized mock telemetry. The
+separate `/auth` page allows enrollment and read-only verification; the gate-control
+frontend remains a demo until its adapter is connected. On 2026-12-03, the owner
+confirmed phone enrollment, reading mock status, logout and passkey sign-in again
+all work. No gate motion is enabled.
 
-The next implementation slice is an authenticated, read-only browser session
-and mock status. Motion remains unavailable. The frontend must keep its demo
-adapter until the login flow and the following target contract are implemented
-and verified. These paths and fields are a plan, not deployed promises.
+SimpleWebAuthn verifies passkey responses against the configured exact origin,
+RP ID, one-use challenge and user verification. The backend stores credential
+public keys; private keys and biometric data remain with the authenticator.
+An application cannot require fingerprint specifically: the authenticator may
+use a face scan or device PIN instead. See
+[SimpleWebAuthn passkeys](https://simplewebauthn.dev/docs/advanced/passkeys).
 
-## Target read-only contract
+## Verification record
 
-- `GET /api/v1/me`: verified user identity and gate permissions. Example:
-  `{"user":{"id":"example-user","name":null,"email":"user@example.invalid"},"gates":[{"id":"mock","permissions":["read"]}]}`.
-  Name/email come from verified identity claims; the user ID is the stable key.
-- `GET /api/v1/gates/mock/status`: retain the existing fresh telemetry fields,
-  including `simulated: true`, `online: true`, `observedAt`, finite Celsius
-  `temperature`, and `gatePosition: "unknown"`. Add `lastTriggeredAt: null` until
-  an actual backend command record exists. It will describe acknowledged pulse
-  dispatch, never an observed physical opening. The frontend's live label must
-  match that meaning. No fixture timestamp is substituted.
-- Reuse the current `{"error":"CODE"}` JSON envelope and `Cache-Control:
-no-store`. The browser adapter returns JSON 401 `UNAUTHORIZED` for a missing
-  or expired session and 403 `FORBIDDEN` for missing gate permission.
-- Preserve existing status failures: 503 `DEVICE_OFFLINE`, 503 `RPC_BUSY`,
-  504 `RPC_TIMEOUT`, 502 `INVALID_DEVICE_STATUS`, and 503
-  `MOCK_NOT_CONFIGURED`. Only `DEVICE_OFFLINE` establishes a disconnected device;
-  other failures mean unavailable/unknown. A public health response never proves
-  device connectivity. Unknown gate IDs return 404.
-- A browser session and the developer reader token are separate authentication
-  mechanisms. Once implemented, both must enter the same authorized status
-  service; no browser code receives or forwards the reader/device credential.
+Deployed 2026-12-03, version `8a1954b8-fe5a-4d1f-9fe7-c4bce04e1fd1`.
+The project check passed: 54 Node tests, 35 Workers tests, TypeScript, lint,
+formatting and deployment dry run; the parallel frontend's 24 tests and build
+also passed. The two final Workers tests additionally verify a real passkey
+session reading fresh mock telemetry and revocation during enrollment/sign-in.
 
-Polling proposal: one request on entering the visible screen, then at most once
-every 30 seconds; never overlap requests. Pause when hidden, back off failures
-up to two minutes, and stop on 401/403. A view older than 45 seconds is stale,
-not evidence of an online device. Verify request quotas and multi-user behavior
-before finalizing these intervals; they are application policies, not Shelly
-capabilities.
+Live checks: `/auth` and `/health` return 200; unauthenticated `/me` and mock
+status return 401; cross-origin login returns 403. The private invitation returned
+registration options requiring discoverable credentials and user verification;
+an invalid proof returned 401 without enrolling an account. No real user passkey
+has been registered by the agent. The owner subsequently confirmed successful
+phone enrollment, mock status, logout and repeat passkey sign-in on 2026-12-03.
+This validates the first user; second-user enrollment remains pending. No
+credentials or recipient addresses are included in repository-visible files.
 
-## Authentication and implementation order
+## Enrollment and administration
 
-1. Validate a zero-cost browser identity option and HTTPS hosting arrangement.
-   Cloudflare Access is the existing candidate, not an already configured login
-   system. Verify its worker-hostname support, API login/error behavior, logout,
-   session expiry/revocation, and separation from device WSS before selecting it.
-   Do not purchase a domain or enable a paid plan.
-2. Record the selected login/logout entry points and exact session behavior.
-   Validate identity server-side, map the verified subject to a gate allowlist,
-   and deny access by default. Keep the provider adapter separate from permission
-   checks. Return actual session identity; never trust a caller-supplied email.
-3. Implement and test `/me` and browser-authorized mock status. Preserve existing
-   device/developer flows. Cover absent/expired/invalid identity, wrong issuer
-   or audience as applicable, and a valid user without gate permission.
-4. Coordinate same-origin HTTPS frontend assets with the frontend chat, preserving
-   API/device route precedence. Document local development origins. Before any
-   future cookie-authenticated mutations, define CSRF and origin protections.
-5. Verify the actual browser login, identity, authorization, fresh mock telemetry,
-   stale/offline states and logout on the deployed Free setup. Publish the exact
-   contract and readiness in this file before frontend integration.
+1. Run `npm run auth:setup` locally to add a separate random `AUTH_ADMIN_TOKEN`
+   to the existing ignored `.dev.vars`. It does not print or overwrite credentials.
+2. Deploy with `npm run deploy -- --secrets-file .dev.vars` after checks.
+3. Run `npm run auth:invite -- --email recipient@example.invalid` using the real
+   recipient privately. The CLI writes a mode-0600 invitation file under ignored
+   `.auth/`; neither the recipient nor link is written into source control.
+4. Share that link privately with the intended person. No email is sent by the
+   application. Opening `/auth#invite=...` and choosing **Create passkey** enrolls
+   that invitation's assigned email. The link fragment is removed immediately
+   from the visible URL and is never part of the HTTP request URL.
+5. Subsequent visits to `/auth` use **Sign in with passkey**. No email or password
+   entry is required. **Read mock status** performs one fresh, authenticated read.
+6. `npm run auth:revoke -- --email recipient@example.invalid` blocks the account,
+   its existing sessions and pending invitations. A browser session cannot
+   administer invitations or revocations.
+
+Invitations expire after 24 hours and authorize one successful enrollment.
+Reissuing a pending invitation invalidates the previous link. Existing enrolled
+addresses cannot be silently re-enrolled. The email is an owner-assigned identity
+label, not an independently verified email claim: possession of the privately
+shared invitation authorizes enrollment. There is no automatic password/email
+recovery. Lost-passkey recovery and adding extra credentials require a later,
+explicitly designed admin flow; revocation is available now.
+
+## Browser contract
+
+All calls use the same HTTPS origin with `credentials: "same-origin"`.
+Every POST requires `Content-Type: application/json` and the exact `Origin`.
+Cross-origin mutations are rejected; there is no CORS allowlist or token-paste UI.
+
+| Method | Path                            | Body / result                                                                 |
+| ------ | ------------------------------- | ----------------------------------------------------------------------------- |
+| GET    | `/auth`                         | Enrollment/sign-in and read-only verification page                            |
+| POST   | `/api/v1/auth/register/options` | `{ "token": "private-invitation" }`; registration options and ceremony cookie |
+| POST   | `/api/v1/auth/register/verify`  | SimpleWebAuthn registration response; session cookie on success               |
+| POST   | `/api/v1/auth/login/options`    | `{}`; discoverable-passkey authentication options and ceremony cookie         |
+| POST   | `/api/v1/auth/login/verify`     | SimpleWebAuthn authentication response; new session cookie on success         |
+| POST   | `/api/v1/auth/logout`           | `{}`; revokes current server session and clears cookies                       |
+| GET    | `/api/v1/me`                    | Verified session user and current gate permissions                            |
+| GET    | `/api/v1/gates/mock/status`     | Fresh simulated telemetry for a session with mock read permission             |
+
+Use `startRegistration({ optionsJSON })` / `startAuthentication({ optionsJSON })`
+from SimpleWebAuthn's browser package. The browser handles the opaque
+`__Host-smartgate_session` and `__Host-smartgate_ceremony` cookies; they are
+Secure, HttpOnly, SameSite=Strict, Path=/, without a Domain attribute. No device,
+developer-reader or admin token belongs in frontend code or browser storage.
+
+Example `/me` response (synthetic identity):
+
+```json
+{
+  "user": {
+    "id": "opaque-user-id",
+    "email": "recipient@example.invalid",
+    "name": null
+  },
+  "gates": [{ "id": "mock", "permissions": ["read"] }]
+}
+```
+
+A session with no gate permission has an empty `gates` list and receives 403
+on status. Gate permission and revocation are checked on each request. Display
+email when `name` is null; never substitute a sample account.
+
+Status keeps the existing `id`, `simulated`, `online`, `firmware`, `temperature`
+(Celsius), `wifiRssi`, `relayActive`, `gatePosition` and `observedAt` fields. Browser
+responses additionally include `lastTriggeredAt: null`: there is no backend
+motion history yet. Do not invent a last-opened date or infer physical position.
+Developer Bearer access remains supported on the same status route, with its
+previous response shape. Device WSS authentication remains separate.
+
+Responses are no-store JSON. Error envelope: `{ "error": "CODE" }`.
+
+| Status    | Code / meaning                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| 400       | `INVALID_JSON`, `INVALID_REQUEST`, `INVALID_EMAIL`                                             |
+| 401       | `UNAUTHORIZED` (missing/expired/revoked session), `AUTH_FAILED` (invalid proof or ceremony)    |
+| 403       | `INVITATION_INVALID`, `ORIGIN_REJECTED`, `FORBIDDEN` (missing gate permission)                 |
+| 409       | `ALREADY_ENROLLED` (admin invitation request)                                                  |
+| 413 / 415 | `BODY_TOO_LARGE` / `JSON_REQUIRED`                                                             |
+| 429       | `RATE_LIMITED` or `AUTH_BUSY`; retry later, never loop immediately                             |
+| 502       | `INVALID_DEVICE_STATUS`                                                                        |
+| 503       | `DEVICE_OFFLINE`, `RPC_BUSY`, `MOCK_NOT_CONFIGURED`, `AUTH_NOT_CONFIGURED`, `AUTH_UNAVAILABLE` |
+| 504       | `RPC_TIMEOUT`                                                                                  |
+
+An offline device and a backend/authentication failure are different states.
+Only a fresh successful telemetry read establishes online status. Polling policy
+for the eventual frontend: at most once per 30 seconds, no overlap, pause when
+hidden, back off failures up to two minutes, stop on 401/403. Mark observations
+older than 45 seconds stale. The verification page reads only on button click.
+
+## Storage, expiry and deployment boundary
+
+A SQLite-backed `HouseholdAuth` Durable Object coordinates this household's
+invitations, users, public keys, challenges, hashed opaque sessions and short-lived
+rate buckets. It is separate from the device connection object. Invitations,
+ceremonies and sessions are stored as SHA-256 token hashes. Ceremony challenges
+expire after five minutes and are consumed before verification, including failed
+attempts. Sessions have an absolute 12-hour lifetime, bounded to ten per user.
+Logout revokes the current session; admin revocation blocks all of that user's
+sessions and later passkey logins. Expired records are cleaned during auth work;
+there are no recurring alarms or paid services.
+
+Authentication attempts are limited to 30/minute per hashed connecting IP and
+120/minute for the household, with at most 100 pending ceremonies. These are
+small-household limits, not a general DDoS guarantee. IPs behind the same NAT
+share a bucket. No credential, invitation, raw proof or identity is logged.
+
+Passkeys are bound to `APP_ORIGIN` and its hostname as RP ID. Production uses
+`https://smart-gate.sandorfi-istvan.workers.dev`; do not change domains expecting
+existing passkeys to migrate automatically. Tests use synthetic identities,
+real software-generated signatures and a separate test origin. There is no
+production authentication bypass or test signing key.
 
 ## Motion and STOP boundary
 

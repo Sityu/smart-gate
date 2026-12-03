@@ -2,4 +2,6 @@
 # This file is documentation only; do not copy placeholder values into production.
 # MOCK_DEVICE_TOKEN=<64 lowercase hex characters, generated locally>
 # MOCK_READER_TOKEN=<different 64 lowercase hex characters, generated locally>
+# Run npm run auth:setup to add a separate private auth administrator token.
+# AUTH_ADMIN_TOKEN=<different 64 lowercase hex characters, generated locally>
 # Never put real credentials in Git, GitHub Actions, source, or wrangler.jsonc.

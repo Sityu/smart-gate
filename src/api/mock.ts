@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { tokensMatch, validDeviceToken } from '../transport/deviceToken';
+import type { SessionUser } from '../durable-objects/HouseholdAuth';
 
 export type MockGateway = {
+  session?: (request: Request) => Promise<SessionUser | null>;
   deviceToken?: string;
   readerToken?: string;
   connect: (request: Request) => Promise<Response>;
@@ -31,6 +33,17 @@ export function createMockApi(gateway: MockGateway) {
         return gateway.connect(context.req.raw);
       }
       const authorization = context.req.header('Authorization') ?? '';
+      if (!authorization && gateway.session) {
+        const user = await gateway.session(context.req.raw);
+        if (user) {
+          if (!user.canReadMock)
+            return context.json({ error: 'FORBIDDEN' }, 403);
+          const response = await gateway.readStatus();
+          if (!response.ok) return response;
+          const status = await response.json<Record<string, unknown>>();
+          return context.json({ ...status, lastTriggeredAt: null });
+        }
+      }
       const provided = authorization.startsWith('Bearer ')
         ? authorization.slice(7)
         : '';

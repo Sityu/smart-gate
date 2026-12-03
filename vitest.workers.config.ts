@@ -9,9 +9,12 @@ export default defineConfig({
       miniflare: {
         compatibilityDate: '2026-12-03',
         durableObjects: {
+          HOUSEHOLD_AUTH: { className: 'HouseholdAuth', useSQLite: true },
           GATE_CONNECTION: { className: 'GateConnection', useSQLite: true },
         },
         bindings: {
+          APP_ORIGIN: 'https://example.com',
+          AUTH_ADMIN_TOKEN: '3'.repeat(64),
           MOCK_DEVICE_TOKEN: '1'.repeat(64),
           MOCK_READER_TOKEN: '2'.repeat(64),
         },

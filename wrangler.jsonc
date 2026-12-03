@@ -5,7 +5,10 @@
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
   "preview_urls": false,
-  "secrets": { "required": ["MOCK_DEVICE_TOKEN", "MOCK_READER_TOKEN"] },
+  "secrets": {
+    "required": ["MOCK_DEVICE_TOKEN", "MOCK_READER_TOKEN", "AUTH_ADMIN_TOKEN"],
+  },
+  "vars": { "APP_ORIGIN": "https://smart-gate.sandorfi-istvan.workers.dev" },
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "dev": {
     "ip": "127.0.0.1",
@@ -13,6 +16,7 @@
   },
   "durable_objects": {
     "bindings": [
+      { "name": "HOUSEHOLD_AUTH", "class_name": "HouseholdAuth" },
       {
         "name": "GATE_CONNECTION",
         "class_name": "GateConnection",
@@ -24,5 +28,6 @@
       "tag": "v1",
       "new_sqlite_classes": ["GateConnection"],
     },
+    { "tag": "v2", "new_sqlite_classes": ["HouseholdAuth"] },
   ],
 }

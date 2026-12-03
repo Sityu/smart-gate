@@ -19,8 +19,8 @@ runs on your Mac.
 The cloud mock flow was verified on 2026-12-03, including native `KVS.Get`
 credential verification over headerless WSS, protected status, rejection of
 incorrect credentials/duplicate devices, and stop/restart. Latest deployed
-version: `aac527ea-13cd-4530-a914-954c230ae8a7`. All 72 backend tests pass. The test
-mock was stopped after verification; start it to obtain simulated telemetry.
+version: `8a1954b8-fe5a-4d1f-9fe7-c4bce04e1fd1`. All 89 backend tests pass. Run the
+mock on the development Mac to obtain simulated telemetry.
 See the [authentication design and pending hardware checks](device/native-auth.md).
 
 The GitHub repository is public by the owner's subsequent decision. The
@@ -28,6 +28,18 @@ The GitHub repository is public by the owner's subsequent decision. The
 Frontend work is now authorized in a separate chat using simulated data; see
 the [frontend handoff](smartGate-frontend-handoff.md). Backend development
 continues independently in the original chat.
+
+## Browser authentication
+
+Invite-only passkey enrollment and sign-in are deployed at
+[the auth verification page](https://smart-gate.sandorfi-istvan.workers.dev/auth).
+The page supports read-only mock telemetry and logout. The gate-control frontend
+still uses its demo adapter. The owner confirmed phone enrollment, mock status,
+logout and repeat passkey sign-in on 2026-12-03.
+
+Use the private local admin CLI to create an email-bound invitation or revoke a
+user. Invitations and credentials stay outside Git; no email-delivery service or
+Cloudflare Access setup is needed. See the [browser contract and runbook](backend-browser-plan.md).
 
 ## Portability
 
@@ -41,7 +53,7 @@ protocols, and public API contracts.
   into the API when needed; assemble Cloudflare implementations at the Worker
   entry point.
 - Isolate Durable Object storage, WebSocket lifecycle/hibernation, and any
-  Cloudflare Access identity verification in provider-specific adapters. Expose
+  passkey verification and session storage in provider-specific adapters. Expose
   only the small operations the application actually needs, such as
   `GateTransport`; add interfaces alongside real behavior.
 - Keep application tests runnable with Vitest without Wrangler or Cloudflare

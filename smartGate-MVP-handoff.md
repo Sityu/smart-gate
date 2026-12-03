@@ -1,6 +1,6 @@
 # smartGate — MVP project handoff
 
-**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 native-RPC credential verification and cloud connectivity are verified with a mock; real-device export and native outbound WSS remain pending. All 72 backend tests pass; the last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
+**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 native-RPC credential verification and cloud connectivity are verified with a mock; real-device export and native outbound WSS remain pending. Invite-only passkey backend and read-only browser mock status are deployed; the owner confirmed phone enrollment, mock status, logout and repeat passkey sign-in. All 89 backend tests pass; the last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
 **Roadmap date:** 2026-12-03  
 **Next task:** Resume M2 with real-device export and native WSS feasibility when the Shelly is reconnected; use the cloud mock meanwhile.\
 **Primary delivery target:** M3 — secure remote control through our own backend API, before any React frontend.
@@ -149,7 +149,7 @@ The device initiates and maintains the WSS connection; it is not exposed directl
 | Device transport | Native Shelly outbound WebSocket / RPC, subject to M2 proof |
 | Connection state | SQLite-backed Cloudflare Durable Object, one per gate |
 | Persistence | Durable Object SQLite; no separate D1 for MVP |
-| User identity | Cloudflare Access Free, invitation-only, Passkeys if available |
+| User identity | Invite-only passkeys via SimpleWebAuthn; opaque server-side browser sessions |
 | Frontend (M5 only) | React + Vite + Tailwind CSS, installable PWA |
 | Tests | Vitest; integration tests against simulated device, then physical device |
 | Source / CI | Public `Sityu/smart-gate` GitHub repository (owner decision), GitHub Actions |
@@ -200,8 +200,8 @@ by the documented interface and explicit pending hardware checks.
 
 1. Verify the native KVS credential-read design on firmware 2.2.0: `Ws.SetConfig` fields, trusted CA handling, `KVS.Get` framing, persistence, reconnect behavior and any application-level ping traffic. No custom handshake headers are assumed. Local Digest auth is not inherited by outbound WS. KVS is ordinary storage, so review every enabled RPC channel before provisioning. Do not treat device MAC or ID as a credential. Use a high-entropy per-device secret, validated TLS and server-side binding to the expected gate; redact secrets from logs. If a robust device-auth design cannot be implemented with native WSS, revisit MQTT TLS.
 2. Verify custom `Script.addRpcHandler()` availability and exact method naming/signature/transport behavior on this device. The previously proposed `Script.GateTrigger` and `Script.GatePedestrian` names are tentative, not working deployed RPCs. Prove with a read-only custom handler before allowing relay control.
-3. Verify current Cloudflare Access free-plan eligibility, `workers.dev` route protection, CLI token access, email PIN + Passkey enrollment and phone PWA behavior. Access must not intercept the Shelly WebSocket handshake. If necessary use separate free Worker hostnames and a shared internal binding; no paid domain without explicit approval. If Access cannot satisfy zero-cost/auth requirements, consider an alternative managed free-tier identity provider or invite-only auth with a reviewed library.
-4. Verify free-tier quotas and billing controls before deploying, including Workers, Durable Objects, Access and GitHub Actions. Earlier estimates: 100,000 Worker requests/day; 100,000 DO requests/day; 13,000 GB-s DO duration/day; SQLite free storage; Access up to 50 users. These are planning assumptions, not a live billing guarantee. No paid upgrades automatically.
+3. Owner clarification (2026-12-03): use invite-only passkey authentication, not Cloudflare Access or email PIN. Enrollment links are created for approved email addresses and shared privately. Require authenticator user verification; verify the enrollment and sign-in flow on both phones. Keep browser sessions separate from device credentials. See [browser authentication contract](backend-browser-plan.md).
+4. Verify free-tier quotas and billing controls before deploying, including Workers, Durable Objects and GitHub Actions. Earlier estimates: 100,000 Worker requests/day; 100,000 DO requests/day; 13,000 GB-s DO duration/day; SQLite free storage. These are planning assumptions, not a live billing guarantee. No paid upgrades automatically.
 
 ## 5. Milestone roadmap
 
@@ -357,14 +357,19 @@ Example planned response:
 
 **Goal:** two independent users, no shared password and no public registration.
 
-- [ ] Configure Cloudflare Access Free with the owner and wife's approved email addresses (do not invent their addresses).
-- [ ] Enable one-time email PIN login and optionally Passkeys, verify actual supported enrollment flow on their phones.
+Verified progress (2026-12-03): the owner confirmed invitation enrollment, mock
+status, logout and repeat passkey sign-in on the phone. `/api/v1/me` and mock read
+permission are implemented. The second user and motion permissions remain pending.
+See [browser authentication contract](backend-browser-plan.md).
+
+- [ ] Enroll the owner and wife through private single-use invitations for their approved email addresses (do not invent their addresses).
+- [ ] Verify invite-only passkey enrollment and sign-in on their phones, with required OS user verification.
 - [ ] Implement `/api/v1/me`; assign owner/member roles and explicit gate grants.
 - [ ] Associate every control command with authenticated user identity; check authorization on every request.
 - [ ] Verify login, logout, session expiry, access revocation including existing sessions, denied users, and CSRF/origin protection for cookie-authenticated mutation requests.
 - [ ] Verify CLI authenticated access remains usable and device route uses separate credentials.
 
-Owner: control, status, history and access administration (initially dashboard-managed). Member: control and status. Access management is initially an email allowlist in the dashboard; send the app link manually. In-app invitations and public signup are outside the MVP. Passkeys provide OS user verification (fingerprint, face or PIN); PWA cannot demand fingerprint specifically. Per-command WebAuthn step-up authentication is deferred.
+Planned roles: owner has control, status, history and local-CLI access administration; member has control and status. Current browser accounts receive only mock read permission. Access management uses the private local admin CLI to create email-bound, single-use enrollment links and revoke users; share invitation links manually. In-app invitation administration and public signup are outside the MVP. Passkeys provide OS user verification (fingerprint, face or PIN); PWA cannot demand fingerprint specifically. Per-command WebAuthn step-up authentication is deferred.
 
 **Done:** both users can independently authenticate and use the protected backend; revoked users cannot operate the gate.
 
@@ -417,11 +422,11 @@ The shared pulse's physical effect depends on the gate controller's current stat
 | GET | `/api/v1/gates/home/history` | Authorized command log |
 | GET | `/api/v1/commands/:id` | Authorized command result |
 
-Example future curl (verify Cloudflare Access CLI token retrieval and header support in M1/M2):
+Example future curl using an authenticated user cookie jar (interactive CLI login is not yet implemented):
 
 ```bash
 curl -X POST \
-  -H "cf-access-token: $TOKEN" \
+  -b "$COOKIE_JAR" \
   -H "Idempotency-Key: $(uuidgen)" \
   "$BASE_URL/api/v1/gates/home/trigger"
 ```
@@ -448,7 +453,7 @@ Keep this minimal; domain rules, auth and API contracts should not depend direct
 Owner clarification (2026-12-03): keep the project as Cloudflare-independent as practical. Treat Cloudflare as the initial infrastructure provider, with the following implementation rules:
 
 - Keep gate rules, command validation, authorization decisions, data models, and public/device contracts in provider-neutral TypeScript. HTTP routes receive application dependencies rather than accessing Worker bindings directly.
-- Assemble provider implementations at the Worker entry point. Keep Durable Object storage, WebSocket lifecycle/hibernation, and Cloudflare Access identity verification inside provider-specific adapters. Translate verified identity into an application-owned model before applying authorization rules.
+- Assemble provider implementations at the Worker entry point. Keep Durable Object storage, WebSocket lifecycle/hibernation, and passkey verification and session storage inside provider-specific adapters. Translate verified identity into an application-owned model before applying authorization rules.
 - Introduce only small interfaces needed by implemented behavior, starting with `GateTransport` when device operations are added. Do not build a second hosting backend or generic infrastructure framework speculatively.
 - Keep application tests runnable without Wrangler or Cloudflare credentials; add runtime-specific integration tests for the adapters. Keep persisted records provider-neutral and define export/restore of essential state when persistence is implemented.
 - Moving away from Cloudflare still requires replacing its connection coordination, storage, and deployment integration. SQLite-backed Durable Objects do not by themselves make those behaviors portable. Preserve command safety and deduplication semantics in any replacement.
@@ -483,7 +488,7 @@ These are references for the next implementation session, not a claim that all c
 - Cloudflare Durable Objects: https://developers.cloudflare.com/durable-objects/
 - Durable Object pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/
 - Workers limits: https://developers.cloudflare.com/workers/platform/limits/
-- Cloudflare Access: https://developers.cloudflare.com/cloudflare-one/access-controls/
+- SimpleWebAuthn: https://simplewebauthn.dev/docs/packages/server/
 - Hono: https://hono.dev/
 - Vite: https://vite.dev/
 - Vitest: https://vitest.dev/
