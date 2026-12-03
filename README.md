@@ -82,6 +82,21 @@ loopback and keeps local runtime state in the ignored `.wrangler/` directory.
 No local secrets are required yet; `.dev.vars.example` documents where future
 secrets belong. `.idea/` is also ignored.
 
+## Frontend preview
+
+The mobile-first React frontend uses local simulated data and requires no device,
+credentials or backend connection. From this folder:
+
+```bash
+npm --prefix frontend ci
+npm run dev:frontend
+```
+
+Open <http://127.0.0.1:5173>. Dependencies stay in the Git-ignored
+`frontend/node_modules/` directory. See the [frontend README](frontend/README.md)
+for demo scenarios, checks and pending browser API contracts. Real motion is
+unavailable; all demo interactions stay in the browser.
+
 ## Checks
 
 To develop without hardware, run `npm run mock:shelly` in one terminal and
@@ -91,11 +106,13 @@ the deployed backend continues to run on Cloudflare. No credentials are needed
 for mock development, and no credentials are uploaded to GitHub.
 
 ```bash
+npm --prefix frontend ci
 npm run check
 ```
 
 This runs TypeScript, ESLint, Prettier, Node and Workers-runtime Vitest tests,
-and a Wrangler deployment dry run. The Workers tests use explicit synthetic
+and a Wrangler deployment dry run, followed by frontend lint, formatting, UI tests,
+type checks and a production build. The Workers tests use explicit synthetic
 credentials and never read `.dev.vars`. They exercise authentication, fresh
 telemetry, hibernation, timeout, disconnect, and reconnect behavior.
 The dry run produces `dist/` without uploading anything. `npm run format` applies

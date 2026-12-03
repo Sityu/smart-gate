@@ -9,6 +9,7 @@ export default tseslint.config(
       '.wrangler/**',
       '.idea/**',
       'device/private-exports/**',
+      'frontend/**',
     ],
   },
   js.configs.recommended,
