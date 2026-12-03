@@ -1,8 +1,8 @@
 # smartGate — MVP project handoff
 
-**Status:** Local gate control is working; cloud software development has not started.  
+**Status:** Local gate control is working; M1 backend is deployed and GitHub CI passes. Device-script export remains pending. Deployment runs locally; no credentials may be uploaded to GitHub.\
 **Roadmap date:** 2026-12-03  
-**Next task:** M1 — project foundation, followed by a read-only remote connectivity proof of concept.  
+**Next task:** Complete remaining M1 setup and start M2 — read-only remote connectivity proof of concept.\
 **Primary delivery target:** M3 — secure remote control through our own backend API, before any React frontend.
 
 ## 1. Project vision and priorities
@@ -15,6 +15,7 @@ smartGate is a retrofit smart gate control system for an existing BFT motorized 
 - **0 HUF recurring infrastructure cost** for the household MVP. Use free plans and fail closed at quota exhaustion rather than enabling paid overages. Existing hardware/electricity and potential future purchases are not included in this target.
 - Fast operation and fast development. Aim for typical remote command acknowledgement below 500 ms; measure, do not assume.
 - One repository, as little infrastructure and operational complexity as possible. Avoid an additional home server, VPN client, public home IP or router port forwarding if possible.
+- Never upload credentials to GitHub, including GitHub Actions secrets. Deploy locally with Wrangler; GitHub Actions runs checks and deployment dry runs only.
 - TypeScript preferred. The owner has Java/Scala and Go experience, knows React, uses a Mac, and is comfortable with curl and IntelliJ IDEA. Use IntelliJ IDEA Free or another free IDE.
 - Invitation-only access, initially for two users. No public registration, custom password database or email delivery system in the first version.
 - Passkey-based login (device fingerprint, face recognition or PIN) is desirable. Per-command biometric verification is a later enhancement, not an MVP requirement.
@@ -151,8 +152,8 @@ The device initiates and maintains the WSS connection; it is not exposed directl
 | User identity | Cloudflare Access Free, invitation-only, Passkeys if available |
 | Frontend (M5 only) | React + Vite + Tailwind CSS, installable PWA |
 | Tests | Vitest; integration tests against simulated device, then physical device |
-| Source / CI | Private GitHub repository, GitHub Actions |
-| Deploy | Wrangler; Cloudflare free plan; free hostname if compatible with auth |
+| Source / CI | Public `Sityu/smart-gate` GitHub repository (owner decision), GitHub Actions |
+| Deploy | Local Wrangler only; no GitHub credentials or deployment workflow; Cloudflare Free |
 
 ### Why this architecture was selected
 
@@ -173,7 +174,7 @@ The device initiates and maintains the WSS connection; it is not exposed directl
 | ID | Milestone | Target release | Status / exit outcome |
 |---|---|---|---|
 | M0 | Local hardware prototype | local prototype | Functionally complete; hardware safety/antenna still open |
-| M1 | Project foundation | v0.1.0 | Not started; deployed backend health endpoint |
+| M1 | Project foundation | v0.1.0 | Cloud backend live via local Wrangler deployment, CI passing; device export pending |
 | M2 | Remote device connectivity | v0.2.0 | Not started; authenticated WSS read-only telemetry |
 | **M3** | **Secure remote gate control API** | **v0.3.0** | **First usable remote backend via curl** |
 | M4 | Invitation-only shared access | v0.4.0 | Both users independently authenticated |
@@ -196,13 +197,17 @@ M1 → M2 → M3 is the critical path. No React work until remote control is wor
 
 **Goal:** reproducible local development, tests and a deployable backend.
 
-- [ ] Create private `smartgate` GitHub repository (not yet created/verified).
-- [ ] Initialize TypeScript, Hono, Wrangler and package scripts.
-- [ ] Configure SQLite-backed Durable Object binding and migration.
-- [ ] Configure Vitest, ESLint, Prettier; CI checks for typecheck/test/build.
-- [ ] Add `.gitignore`, sample configuration without secrets, README and device script directory. Capture current installed script/config read-only where feasible.
-- [ ] Configure scoped deployment credentials and GitHub Actions; deploy to Cloudflare Free. Do not commit credentials.
-- [ ] Expose `GET /health` returning service health/version only; no device details or public motion endpoint.
+- [x] Create `Sityu/smart-gate` GitHub repository; public by the owner's subsequent decision.
+- [x] Initialize TypeScript, Hono, Wrangler and package scripts.
+- [x] Configure SQLite-backed Durable Object binding and migration.
+- [x] Configure Vitest, ESLint, Prettier; CI checks for typecheck/test/build.
+- [x] Add `.gitignore`, sample configuration without secrets, README and device script directory.
+- [ ] Capture current installed script/config read-only, reviewing exports before adding them to the public repository.
+- [x] Authenticate local Wrangler with account/user read and Workers script write scopes; deploy to the account showing Free-plan limits. Credentials are stored outside the repository using the OS keychain.
+- [x] Add GitHub CI for checks and deployment dry runs only. Deployment runs locally; GitHub deployment credentials are explicitly out of scope.
+- [x] Expose `GET /health` returning service health/version only; no device details or public motion endpoint.
+
+Verified 2026-12-03: [GitHub CI](https://github.com/Sityu/smart-gate/actions/runs/47078073343) passed for `4902d6a`. [Public health endpoint](https://smart-gate.sandorfi-istvan.workers.dev/health) returned HTTP 200, `Cache-Control: no-store`, and `{"status":"ok","service":"smart-gate","version":"0.1.0"}`. Deployment version: `2d397c64-c6cc-4834-b2d3-f26e0b4f6a0f`. Device-status GET and trigger POST returned HTTP 404. The owner's dashboard screenshot showed the 100,000-request daily Free allowance and Upgrade option; MCP billing-read access was unavailable. No paid plan or physical device changes were made.
 
 **Done:** GitHub CI passes, a deployment works and `/health` is reachable externally. No physical gate movement from the cloud.
 
@@ -356,6 +361,16 @@ interface GateTransport {
 
 Keep this minimal; domain rules, auth and API contracts should not depend directly on Cloudflare runtime types. Implement a WSS/DO transport first and an MQTT transport only if needed. Avoid building extra abstractions for hypothetical future customers.
 
+Owner clarification (2026-12-03): keep the project as Cloudflare-independent as practical. Treat Cloudflare as the initial infrastructure provider, with the following implementation rules:
+
+- Keep gate rules, command validation, authorization decisions, data models, and public/device contracts in provider-neutral TypeScript. HTTP routes receive application dependencies rather than accessing Worker bindings directly.
+- Assemble provider implementations at the Worker entry point. Keep Durable Object storage, WebSocket lifecycle/hibernation, and Cloudflare Access identity verification inside provider-specific adapters. Translate verified identity into an application-owned model before applying authorization rules.
+- Introduce only small interfaces needed by implemented behavior, starting with `GateTransport` when device operations are added. Do not build a second hosting backend or generic infrastructure framework speculatively.
+- Keep application tests runnable without Wrangler or Cloudflare credentials; add runtime-specific integration tests for the adapters. Keep persisted records provider-neutral and define export/restore of essential state when persistence is implemented.
+- Moving away from Cloudflare still requires replacing its connection coordination, storage, and deployment integration. SQLite-backed Durable Objects do not by themselves make those behaviors portable. Preserve command safety and deduplication semantics in any replacement.
+
+See the README's Portability section for the current implementation boundary.
+
 ## 7. Performance, budget and acceptance targets
 
 | Metric | Proposed target |
@@ -391,11 +406,11 @@ These are references for the next implementation session, not a claim that all c
 
 ## 10. Instructions for the new chat
 
-Treat this handoff as project context. Continue from **M1 — Project foundation**. Do not revisit the entire stack selection or start with frontend design unless a feasibility issue requires it. First check whether the private GitHub repository and Cloudflare setup already exist; do not assume any resources were created. Use current official docs for changing SDKs, free-tier rules and device RPC details. Guide the owner in small, testable steps with exact terminal commands suitable for macOS. Prefer read-only tests and simulations before physical motion. Do not request or expose passwords, private tokens, or real user email addresses unnecessarily. Keep working local control intact. Update milestones only when verified.
+Treat this handoff as project context. Resume from the verified progress in section 5: finish the pending M1 setup and proceed to **M2 — Remote Shelly connectivity (read-only)**. The public GitHub repository and deployed health endpoint now exist; verify their current state before changing them. Do not revisit the entire stack selection or start with frontend design unless a feasibility issue requires it. Use current official docs for changing SDKs, free-tier rules and device RPC details. Guide the owner in small, testable steps with exact terminal commands suitable for macOS. Prefer read-only tests and simulations before physical motion. Do not request or expose passwords, private tokens, or real user email addresses unnecessarily. Keep working local control intact. Update milestones only when verified.
 
 **Suggested first user message in the new chat:**
 
-> Continue the smartGate MVP using the attached handoff. Start with M1 (project foundation). Prioritize the backend and remote API over the frontend, use the existing Shelly 1 Gen3, and keep recurring infrastructure cost at 0 HUF. Guide me step by step and verify each milestone before moving on.
+> Continue the smartGate MVP using the attached handoff. The M1 backend is live and CI passes. Start with the pending device-script export and M2 read-only connectivity. Deploy locally with Wrangler, keep all credentials out of GitHub, and keep recurring infrastructure cost at 0 HUF. Prioritize the backend and remote API over the frontend. Verify each milestone before moving on.
 
 ## Appendix A — Last successful script, reconstructed from the conversation
 

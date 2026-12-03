@@ -11,9 +11,34 @@ M1 provides a public `GET /health` endpoint and the project tooling. The
 device behavior yet. No gate status, WebSocket, or motion routes are exposed.
 Health reports the API process, not device connectivity or physical gate state.
 
-The GitHub repository is public by the owner's subsequent decision. The original
-[handoff](smartGate-MVP-handoff.md) preserves the planning context; its initial
-private-repository requirement and "not started" status predate this setup.
+The GitHub repository is public by the owner's subsequent decision. The
+[handoff](smartGate-MVP-handoff.md) records the roadmap and verified progress.
+
+## Portability
+
+Keep this project as independent of Cloudflare as practical. Cloudflare is the
+initial hosting provider; moving providers should preserve gate rules, device
+protocols, and public API contracts.
+
+- Keep gate rules, command validation, authorization decisions, and data models in
+  plain TypeScript without Cloudflare imports, bindings, or runtime types.
+- Keep HTTP routes independent of Worker bindings. Pass application dependencies
+  into the API when needed; assemble Cloudflare implementations at the Worker
+  entry point.
+- Isolate Durable Object storage, WebSocket lifecycle/hibernation, and any
+  Cloudflare Access identity verification in provider-specific adapters. Expose
+  only the small operations the application actually needs, such as
+  `GateTransport`; add interfaces alongside real behavior.
+- Keep application tests runnable with Vitest without Wrangler or Cloudflare
+  credentials. Test provider integrations separately in their runtime.
+- Keep persisted records and device messages provider-neutral. When persistence
+  is implemented, document how to export and restore essential state.
+
+Today, `src/api/app.ts` has no direct Cloudflare dependencies. The Worker entry
+point and `GateConnection` placeholder contain the platform integration. Local
+serving and deployment still use Wrangler. Moving hosting will require a new
+runtime adapter and replacements for any implemented Durable Object storage and
+connection behavior; an alternative server is not implemented yet.
 
 ## Local development
 
@@ -57,12 +82,29 @@ are pinned with a lockfile. A scoped npm override raises Miniflare's `ws` depend
 to 8.23.0 to address [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
 Remove the override once upstream includes a patched version.
 
-## Deployment setup still required
+## Deployment
 
-M1 is complete only after GitHub CI passes and `/health` is reachable on a real
-deployment. Cloudflare account access, the account's Free plan, quota/billing
-settings, and deployment credentials have not been verified. This configuration
-does not select a billing plan or prevent charges on an already paid account.
+The first backend deployment was verified on 2026-12-03:
+
+- [Live health endpoint](https://smart-gate.sandorfi-istvan.workers.dev/health):
+  HTTP 200, version `0.1.0`, and `Cache-Control: no-store`.
+- [GitHub CI](https://github.com/Sityu/smart-gate/actions/runs/47078073343) passed
+  for foundation commit `4902d6a`.
+- The account dashboard showed the Free plan's 100,000-request daily allowance
+  and Upgrade option. No paid plan was enabled.
+- Deployment version: `2d397c64-c6cc-4834-b2d3-f26e0b4f6a0f`.
+- Public device-status and trigger routes returned HTTP 404. No device was
+  connected or changed.
+
+Deployment runs locally through Wrangler OAuth. Credentials stay on the local
+machine, outside the repository; do not upload them to GitHub, including GitHub
+Actions secrets. GitHub Actions only runs checks and a deployment dry run.
+A verified export of the installed Shelly script remains pending. Billing details
+could not be read through MCP with its current scopes; plan verification used
+the owner's dashboard screenshot. This configuration does not select a billing
+plan or prevent charges if the account is later upgraded.
+
+For subsequent deployments:
 
 1. Verify the target account is on Workers Free and review its current
    [limits](https://developers.cloudflare.com/workers/platform/limits/) and
@@ -72,13 +114,6 @@ does not select a billing plan or prevent charges on an already paid account.
    account using `npx wrangler whoami`. Keep credentials out of Git and chat.
 3. Run `npm run check`, then `npm run deploy`. Wrangler prints the deployment URL.
 4. Fetch that URL's `/health` endpoint and verify the response above.
-
-For GitHub deployment, create a `production` environment, add a scoped
-`CLOUDFLARE_API_TOKEN` environment secret for the target account, and a
-`CLOUDFLARE_ACCOUNT_ID` environment variable. Use Cloudflare's Workers deployment
-token permissions restricted to that account, not a global API key. The manual
-**Deploy** workflow checks the project before deploying `main`. It does not deploy
-on pushes or pull requests. Credentials are only passed to the deployment step.
 
 The migration uses `new_sqlite_classes`, as required for the Free plan. No D1
 database or other service needs provisioning. Device connectivity and user
@@ -92,4 +127,4 @@ authentication are the next milestones; see the handoff for their prerequisites.
 - `tests/`: API contract tests.
 - `device/`: instructions for capturing the verified installed script.
 - `wrangler.jsonc`: runtime configuration, binding, and SQLite migration.
-- `.github/workflows/`: CI and manual deployment.
+- `.github/workflows/`: CI checks only; deployment runs locally.
