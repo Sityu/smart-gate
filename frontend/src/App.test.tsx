@@ -64,16 +64,19 @@ describe('gate controls', () => {
       expect(stop).toHaveFocus();
       expect(active).toHaveAttribute('aria-busy', 'false');
       expect(stop).toHaveAttribute('aria-disabled', 'false');
-      expect(screen.getByRole('status')).toHaveTextContent(/demo stopped/i);
-      await advance(1_999);
-      expectUnavailable();
-      await advance(1);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /ready for another opening/i,
+      );
+      buttons().forEach((button) =>
+        expect(button).toHaveAttribute('aria-disabled', 'false'),
+      );
       fireEvent.click(buttons()[0]);
-      await advance(10_000);
       expect(buttons()[0]).toHaveAttribute('aria-busy', 'true');
-      await advance(2_000);
+      await advance(11_999);
+      expect(buttons()[0]).toHaveAttribute('aria-busy', 'true');
+      await advance(1);
       expect(buttons()[0]).toHaveAttribute('aria-busy', 'false');
-      expect(screen.getByRole('status')).toHaveTextContent(/demo complete/i);
+      expect(screen.getByRole('status')).toHaveTextContent(/please wait/i);
     },
   );
 
@@ -83,11 +86,23 @@ describe('gate controls', () => {
     const stop = screen.getByRole('button', { name: 'STOP' });
     expect(stop).toHaveAttribute('aria-disabled', 'false');
     fireEvent.click(stop);
-    expect(screen.getByRole('status')).toHaveTextContent(/demo stopped/i);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /ready for another opening/i,
+    );
     expect(stop).toHaveAttribute('aria-disabled', 'false');
+    buttons().forEach((button) =>
+      expect(button).toHaveAttribute('aria-disabled', 'false'),
+    );
+    fireEvent.click(buttons()[0]);
+    await advance(12_000);
     expectUnavailable();
-    await advance(2_000);
-    expect(buttons()[0]).toHaveAttribute('aria-disabled', 'false');
+    expect(stop).toHaveAttribute('aria-disabled', 'false');
+    fireEvent.click(stop);
+    buttons().forEach((button) =>
+      expect(button).toHaveAttribute('aria-disabled', 'false'),
+    );
+    fireEvent.click(buttons()[1]);
+    expect(buttons()[1]).toHaveAttribute('aria-busy', 'true');
   });
 
   it('does not infer an opening time from telemetry or a completed demo', async () => {
@@ -96,9 +111,6 @@ describe('gate controls', () => {
     expect(screen.getByLabelText('Last opened')).toHaveTextContent('Unknown');
     fireEvent.click(buttons()[0]);
     await advance(12_000);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /no command was sent/i,
-    );
     expect(screen.getByLabelText('Last opened')).toHaveTextContent('Unknown');
   });
 
@@ -159,7 +171,7 @@ describe('gate controls', () => {
     buttons().forEach((button) =>
       expect(button).toHaveAttribute('aria-disabled', 'false'),
     );
-    expect(screen.getByRole('status')).toHaveTextContent(/demo only/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/ready to open/i);
   });
 
   it.each([
@@ -180,7 +192,9 @@ describe('gate controls', () => {
       const stop = screen.getByRole('button', { name: 'STOP' });
       expect(stop).toHaveAttribute('aria-disabled', 'true');
       fireEvent.click(stop);
-      expect(screen.getByRole('status')).not.toHaveTextContent(/demo stopped/i);
+      expect(screen.getByRole('status')).not.toHaveTextContent(
+        /ready for another opening/i,
+      );
       buttons().forEach((button) => {
         fireEvent.click(button);
         expect(button).toHaveAttribute('aria-busy', 'false');
@@ -235,15 +249,16 @@ describe('gate controls', () => {
     expectUnavailable();
     await advance(1);
     expect(gate).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /no command was sent/i,
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(/please wait/i);
     expectUnavailable();
     fireEvent.click(pedestrian);
     expect(pedestrian).toHaveAttribute('aria-busy', 'false');
     await advance(2_000);
     buttons().forEach((button) =>
       expect(button).toHaveAttribute('aria-disabled', 'false'),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /ready for another opening/i,
     );
   });
 
@@ -270,9 +285,7 @@ describe('gate controls', () => {
       expect(screen.getByRole('status')).toHaveTextContent('1s remaining');
       await advance(500);
       expect(active).toHaveAttribute('aria-busy', 'false');
-      expect(screen.getByRole('status')).toHaveTextContent(
-        /no command was sent/i,
-      );
+      expect(screen.getByRole('status')).toHaveTextContent(/please wait/i);
       expect(screen.getByRole('status')).not.toHaveTextContent(/remaining/i);
     },
   );

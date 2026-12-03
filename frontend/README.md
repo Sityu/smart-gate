@@ -39,8 +39,8 @@ commands still belong to the backend.
 
 ## Explore the preview
 
-- The interaction feedback identifies local demos, and temperature readings are
-  labeled simulated.
+- All interactions use local fixtures, and temperature readings are labeled
+  simulated.
 - The dark interface places the smaller **On foot** button (partial opening) on
   the left and the larger **Gate** button (full opening) on the
   right, with **STOP** underneath. Controls sit near the top, with tighter spacing
@@ -56,9 +56,12 @@ commands still belong to the backend.
   two-second cooldown, while keyboard focus stays on the pressed button.
   While active, feedback shows **Partial opening** or **Full opening** with a
   live countdown of the animation's remaining seconds.
+  After it finishes, feedback asks the user to wait during the cooldown, then
+  shows **Ready for another opening** when the opening buttons are available.
 - **STOP** is available whenever the device has a fresh online observation,
   including while idle or cooling down. It ends any active animation, cancels
-  its pending completion and starts the two-second cooldown for opening controls.
+  its pending completion and immediately enables the opening controls. It also
+  clears any remaining cooldown from a completed opening.
   It uses the same START action as Gate, with a separate display intent to stop
   the animation. This preview never sends hardware commands or claims that the
   real gate stopped.

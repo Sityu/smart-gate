@@ -45,6 +45,8 @@ older visual requirements in `smartGate-frontend-handoff.md`:
   timings, not proof of motion, device completion, or measured gate position.
 - STOP is available whenever the device is online, including when no animation
   is running, because motion may have been started with a physical remote.
+- After STOP, both opening buttons become available immediately; no frontend
+  cooldown follows STOP, and any existing opening cooldown is cleared.
 - The owner removed the visible "Gate position unknown" sentence. Physical
   position still cannot be inferred from connectivity, relay output, or an ACK.
 

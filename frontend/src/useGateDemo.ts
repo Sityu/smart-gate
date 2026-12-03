@@ -73,11 +73,13 @@ export function useGateDemo(scenario: Scenario) {
 
   function finishDemo(outcome: 'completed' | 'stopped') {
     if (actionTimer.current) clearTimeout(actionTimer.current);
+    actionTimer.current = null;
     setAction(null);
     setActionEndsAt(null);
     setNow(Date.now());
-    setCoolingDown(true);
+    setCoolingDown(outcome === 'completed');
     setResult(outcome);
+    if (outcome === 'stopped') return;
     actionTimer.current = setTimeout(() => {
       actionTimer.current = null;
       setCoolingDown(false);

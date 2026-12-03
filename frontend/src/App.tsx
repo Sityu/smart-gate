@@ -49,14 +49,15 @@ function GateScreen({
       ? 'Available'
       : 'Unavailable';
 
-  let feedback =
-    gate.result === 'completed'
-      ? 'Demo complete. No command was sent.'
-      : 'Demo only. No command is sent.';
+  let feedback = 'Ready to open.';
+  if (gate.result === 'completed') {
+    feedback = gate.canSimulate
+      ? 'Ready for another opening.'
+      : 'Please wait a moment…';
+  }
   if (stale) feedback = 'Observation is stale. Reload to refresh.';
   if (observation?.issue) feedback = issueMessages[observation.issue];
-  if (gate.result === 'stopped')
-    feedback = 'Demo stopped. No command was sent.';
+  if (gate.result === 'stopped') feedback = 'Ready for another opening.';
   if (action) {
     const opening = action === 'start' ? 'Full opening' : 'Partial opening';
     feedback = `${opening} · ${gate.remainingSeconds}s remaining`;
