@@ -9,7 +9,7 @@ export const MOCK_SCRIPT = 'print("smartGate mock: no relay control");\n';
 const hash = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 
-function readResult(method: string, params: Record<string, unknown>) {
+export function readResult(method: string, params: Record<string, unknown>) {
   switch (method) {
     case 'Shelly.GetDeviceInfo':
       return {

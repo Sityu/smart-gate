@@ -1,8 +1,8 @@
 # smartGate — MVP project handoff
 
-**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed and GitHub CI passes. M2 local mock/export tooling is implemented; real-device export and authenticated remote WSS remain pending. Deployment runs locally; no credentials may be uploaded to GitHub.\
+**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 authenticated cloud connectivity is verified with a mock; real-device export and native outbound WSS remain pending. All 55 local tests pass; the last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
 **Roadmap date:** 2026-12-03  
-**Next task:** Complete remaining M1 setup and start M2 — read-only remote connectivity proof of concept.\
+**Next task:** Resume M2 with real-device export and native WSS feasibility when the Shelly is reconnected; use the cloud mock meanwhile.\
 **Primary delivery target:** M3 — secure remote control through our own backend API, before any React frontend.
 
 ## 1. Project vision and priorities
@@ -175,7 +175,7 @@ The device initiates and maintains the WSS connection; it is not exposed directl
 |---|---|---|---|
 | M0 | Local hardware prototype | local prototype | Functionally complete; hardware safety/antenna still open |
 | M1 | Project foundation | v0.1.0 | Cloud backend live via local Wrangler deployment, CI passing; device export pending |
-| M2 | Remote device connectivity | v0.2.0 | In progress: offline mock/export tooling; authenticated remote WSS pending |
+| M2 | Remote device connectivity | v0.2.0 | In progress: authenticated cloud mock verified; real-device WSS pending |
 | **M3** | **Secure remote gate control API** | **v0.3.0** | **First usable remote backend via curl** |
 | M4 | Invitation-only shared access | v0.4.0 | Both users independently authenticated |
 | M5 | Mobile PWA | v0.5.0 | Both phones use the app |
@@ -244,6 +244,27 @@ uses Digest SHA-256 and saves private, Git-ignored snapshots. See
 [device instructions](device/README.md). Local inbound mock WebSockets do not
 prove native outbound WSS, device authentication, hibernation, or mobile access.
 No real script was exported or device configuration changed during this work.
+
+Cloud mock implementation: `GET /devices/mock/connect` authenticates a dedicated
+mock token, and `GET /api/v1/gates/mock/status` authenticates a different reader
+token. Only the `mock` Durable Object is routed; the physical `home` device and
+all motion routes remain absent. The Mac mock opens outbound WSS and reconnects
+after interruption. Socket attachments preserve identity across hibernation;
+status uses fresh RPC with timeout/disconnect handling. `.dev.vars` contains
+locally generated credentials, uploaded only as Cloudflare secret bindings.
+See [cloud mock runbook](device/cloud-mock.md). Native Shelly header support,
+certificate trust, custom script RPC, and mobile-network tests remain pending.
+
+Verified 2026-12-03: 41 Node tests and 14 Workers-runtime tests pass, including
+forced hibernation. Deployed version `c0d9511c-7230-49d6-a5a7-bc0bc2899667` returned
+fresh mock telemetry over authenticated WSS/HTTPS (255 ms initially, 252 ms after
+redeploy). Unauthorized and swapped-role credentials returned 401; duplicate
+connections returned 409; a stopped mock returned 503; real-device and motion
+routes returned 404. Stop/restart and a read after redeployment were verified.
+The redeploy did not visibly force a reconnect, so it is not evidence of recovery
+from every deployment failure mode. The test mock was stopped after verification.
+Tokens are stored in the ignored owner-only `.dev.vars` and as Cloudflare secret
+bindings, never in GitHub. No physical device was contacted.
 
 - [ ] Implement device WSS endpoint and Durable Object connection registry; verify device identity and reject unauthorized/duplicate connections appropriately.
 - [ ] Configure outbound WSS with certificate validation after checking actual `Ws.GetConfig`/`Ws.GetStatus`.

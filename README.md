@@ -6,14 +6,20 @@ Object. Recurring cloud cost must stay at 0 HUF on verified Free plans.
 
 ## Current scope
 
-M1 provides a public `GET /health` endpoint and the project tooling. The
-`GateConnection` Durable Object is registered with a SQLite migration but has no
-device behavior yet. No gate status, WebSocket, or motion routes are exposed.
-Health reports the API process, not device connectivity or physical gate state.
+The public `GET /health` endpoint reports the API process, not device connectivity
+or physical gate state. M2 adds an authenticated mock-only WebSocket connection
+and a protected, read-only status endpoint. Motion and real-device routes are
+absent. The physical Shelly remains disconnected; its installed script export
+and native outbound WSS authentication are still pending.
 
-M2 now has a local read-only Shelly mock, a transport-neutral RPC client, and a
-private script-export tool. The physical Shelly is disconnected; real script
-export and authenticated remote WSS connectivity remain pending.
+See [cloud mock instructions](device/cloud-mock.md) to run the simulated Shelly
+against the backend. The backend runs on Cloudflare; only the simulated device
+runs on your Mac.
+
+The cloud mock flow was verified on 2026-12-03, including protected status,
+stop/restart, and a read after redeployment. Latest deployed version:
+`c0d9511c-7230-49d6-a5a7-bc0bc2899667`. All 55 local tests pass. The test mock
+was stopped after verification; start it to obtain simulated telemetry.
 
 The GitHub repository is public by the owner's subsequent decision. The
 [handoff](smartGate-MVP-handoff.md) records the roadmap and verified progress.
@@ -39,7 +45,7 @@ protocols, and public API contracts.
   is implemented, document how to export and restore essential state.
 
 Today, `src/api/app.ts` has no direct Cloudflare dependencies. The Worker entry
-point and `GateConnection` placeholder contain the platform integration. Local
+point and `GateConnection` contain the platform integration. Local
 serving and deployment still use Wrangler. Moving hosting will require a new
 runtime adapter and replacements for any implemented Durable Object storage and
 connection behavior; an alternative server is not implemented yet.
@@ -83,7 +89,10 @@ for mock development, and no credentials are uploaded to GitHub.
 npm run check
 ```
 
-This runs TypeScript, ESLint, Prettier, Vitest, and a Wrangler deployment dry run.
+This runs TypeScript, ESLint, Prettier, Node and Workers-runtime Vitest tests,
+and a Wrangler deployment dry run. The Workers tests use explicit synthetic
+credentials and never read `.dev.vars`. They exercise authentication, fresh
+telemetry, hibernation, timeout, disconnect, and reconnect behavior.
 The dry run produces `dist/` without uploading anything. `npm run format` applies
 formatting; `npm run test:watch` runs tests while editing.
 
@@ -109,7 +118,9 @@ The first backend deployment was verified on 2026-12-03:
 Deployment runs locally through Wrangler OAuth. Credentials stay on the local
 machine, outside the repository; do not upload them to GitHub, including GitHub
 Actions secrets. GitHub Actions only runs checks and a deployment dry run.
-A verified export of the installed Shelly script remains pending. Billing details
+A verified export of the installed Shelly script remains pending. Mock runtime
+tokens are generated locally in the ignored `.dev.vars` file and deployed as
+Cloudflare secrets; they never go to GitHub. Billing details
 could not be read through MCP with its current scopes; plan verification used
 the owner's dashboard screenshot. This configuration does not select a billing
 plan or prevent charges if the account is later upgraded.
@@ -122,7 +133,9 @@ For subsequent deployments:
    Stay on Free; do not enable paid upgrades or overages.
 2. Authenticate locally with `npx wrangler login`, then inspect the selected
    account using `npx wrangler whoami`. Keep credentials out of Git and chat.
-3. Run `npm run check`, then `npm run deploy`. Wrangler prints the deployment URL.
+3. Run `npm run check`, then `npm run deploy`. For the first mock deployment,
+   run `npm run mock:setup` and use `npm run deploy -- --secrets-file .dev.vars`.
+   Existing secrets are retained on subsequent deployments. Wrangler prints the URL.
 4. Fetch that URL's `/health` endpoint and verify the response above.
 
 The migration uses `new_sqlite_classes`, as required for the Free plan. No D1
@@ -133,7 +146,8 @@ authentication are the next milestones; see the handoff for their prerequisites.
 
 - `src/api/app.ts`: HTTP routes, also exercised directly by Vitest.
 - `src/api/index.ts`: Worker entry point and Durable Object export.
-- `src/durable-objects/GateConnection.ts`: connection object reserved for M2.
+- `src/api/mock.ts`: provider-independent authentication and mock routes.
+- `src/durable-objects/GateConnection.ts`: hibernating mock connection adapter.
 - `src/transport/ReadonlyShellyRpc.ts`: provider-neutral read-only RPC client.
 - `scripts/`: local Shelly mock, telemetry probe, and private script exporter.
 - `tests/`: API, RPC correlation, disconnect, and mock export/connectivity tests.
