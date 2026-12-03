@@ -57,11 +57,10 @@ function GateScreen({
   if (observation?.issue) feedback = issueMessages[observation.issue];
   if (gate.result === 'stopped')
     feedback = 'Demo stopped. No command was sent.';
-  if (action)
-    feedback =
-      action === 'start'
-        ? `Gate demo running · ${demoDurationMs.start / 1_000} seconds`
-        : 'On foot demo running · 8 seconds';
+  if (action) {
+    const opening = action === 'start' ? 'Full opening' : 'Partial opening';
+    feedback = `${opening} · ${gate.remainingSeconds}s remaining`;
+  }
   if (refreshing) feedback = 'Checking simulated status…';
 
   return (
@@ -84,9 +83,10 @@ function GateScreen({
               <>
                 {connectionState === 'stale' ? 'Last seen · ' : 'Checked · '}
                 <time dateTime={observedAt}>
-                  {new Date(observedAt).toLocaleTimeString([], {
+                  {new Date(observedAt).toLocaleTimeString('hu-HU', {
                     hour: '2-digit',
                     minute: '2-digit',
+                    hour12: false,
                   })}
                 </time>
               </>
@@ -99,12 +99,13 @@ function GateScreen({
             <dd>
               {openedAt && !Number.isNaN(openedAt.getTime()) ? (
                 <time dateTime={openedAt.toISOString()}>
-                  {openedAt.toLocaleString([], {
+                  {openedAt.toLocaleString('hu-HU', {
                     year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
                     hour: '2-digit',
                     minute: '2-digit',
+                    hour12: false,
                   })}
                 </time>
               ) : (
@@ -119,7 +120,7 @@ function GateScreen({
         </div>
       </header>
       <main className="gate-controller">
-        <h1>Home gate</h1>
+        <h1>Gate control</h1>
 
         <div className="controls-grid">
           <button

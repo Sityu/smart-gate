@@ -9,6 +9,7 @@ export function useGateDemo(scenario: Scenario) {
   const [refreshing, setRefreshing] = useState(true);
   const [now, setNow] = useState(Date.now);
   const [action, setAction] = useState<DemoAction | null>(null);
+  const [actionEndsAt, setActionEndsAt] = useState<number | null>(null);
   const [result, setResult] = useState<'completed' | 'stopped' | null>(null);
   const [coolingDown, setCoolingDown] = useState(false);
   const actionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -44,13 +45,18 @@ export function useGateDemo(scenario: Scenario) {
   }, [scenario]);
 
   useEffect(() => {
-    // This clock ages the observation; it never polls the backend.
+    // This clock ages observations and counts down animations, without polling.
     const tick = () => setNow(Date.now());
     const clock = setInterval(tick, 1_000);
     document.addEventListener('visibilitychange', tick);
     return () => {
       clearInterval(clock);
       document.removeEventListener('visibilitychange', tick);
+    };
+  }, [actionEndsAt]);
+
+  useEffect(() => {
+    return () => {
       if (actionTimer.current) clearTimeout(actionTimer.current);
     };
   }, []);
@@ -68,6 +74,7 @@ export function useGateDemo(scenario: Scenario) {
   function finishDemo(outcome: 'completed' | 'stopped') {
     if (actionTimer.current) clearTimeout(actionTimer.current);
     setAction(null);
+    setActionEndsAt(null);
     setNow(Date.now());
     setCoolingDown(true);
     setResult(outcome);
@@ -91,6 +98,9 @@ export function useGateDemo(scenario: Scenario) {
     }
     // aria-disabled keeps keyboard focus stable; the handler enforces the lock.
     if (!canSimulate || actionTimer.current) return;
+    const startedAt = Date.now();
+    setNow(startedAt);
+    setActionEndsAt(startedAt + demoDurationMs[nextAction]);
     setAction(nextAction);
     setResult(null);
     actionTimer.current = setTimeout(
@@ -104,6 +114,10 @@ export function useGateDemo(scenario: Scenario) {
     refreshing,
     stale,
     action,
+    remainingSeconds:
+      actionEndsAt === null
+        ? 0
+        : Math.max(0, Math.ceil((actionEndsAt - now) / 1_000)),
     result,
     canSimulate,
     canStop: deviceReady,

@@ -247,20 +247,35 @@ describe('gate controls', () => {
     );
   });
 
-  it('keeps the pedestrian animation active for the eight-second local sequence', async () => {
-    render(<App />);
-    await advance();
-    const pedestrian = buttons()[1];
-    fireEvent.click(pedestrian);
-    await advance(7_500);
-    expect(pedestrian).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent(/on foot demo/i);
-    await advance(500);
-    expect(pedestrian).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /no command was sent/i,
-    );
-  });
+  it.each([
+    [/On foot/i, 'Partial opening', 8],
+    [/Gate.*full opening/i, 'Full opening', 12],
+  ])(
+    'counts down the %s animation until completion',
+    async (name, label, seconds) => {
+      render(<App />);
+      await advance();
+      const active = screen.getByRole('button', { name });
+      fireEvent.click(active);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        `${label} · ${seconds}s remaining`,
+      );
+      await advance(3_000);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        `${label} · ${seconds - 3}s remaining`,
+      );
+      fireEvent.click(active);
+      await advance((seconds - 3) * 1_000 - 500);
+      expect(active).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByRole('status')).toHaveTextContent('1s remaining');
+      await advance(500);
+      expect(active).toHaveAttribute('aria-busy', 'false');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /no command was sent/i,
+      );
+      expect(screen.getByRole('status')).not.toHaveTextContent(/remaining/i);
+    },
+  );
 
   it('discards the previous read when a different scenario loads', async () => {
     const view = render(<App />);

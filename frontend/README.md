@@ -54,6 +54,8 @@ commands still belong to the backend.
   not device commands; they never claim physical motion. The gate demo lasts
   twelve seconds and the pedestrian demo lasts eight. Repeated taps are ignored during either demo and its
   two-second cooldown, while keyboard focus stays on the pressed button.
+  While active, feedback shows **Partial opening** or **Full opening** with a
+  live countdown of the animation's remaining seconds.
 - **STOP** is available whenever the device has a fresh online observation,
   including while idle or cooling down. It ends any active animation, cancels
   its pending completion and starts the two-second cooldown for opening controls.
@@ -82,7 +84,7 @@ commands still belong to the backend.
   timestamp from two hours before page load through the optional `App`
   `lastOpenedAt` presentation input. Missing or invalid dates show **Unknown**.
   A demo completion or online observation never changes this time. Supplied
-  timestamps display the date and time in the browser's locale and time zone;
+  timestamps use Hungarian date formatting and a 24-hour clock in the browser's time zone;
   live integration will need authoritative opening history.
 - Device temperature comes from that same observation and is explicitly simulated
   in this preview. Stale/offline readings are marked last known; missing readings
