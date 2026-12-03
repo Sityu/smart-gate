@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.wrangler/
+.idea/
+package-lock.json
+smartGate-MVP-handoff.md

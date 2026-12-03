@@ -1,0 +1,2 @@
+# M1 does not require secrets. Future local secrets go in .dev.vars (ignored).
+# Never put device credentials in wrangler.jsonc, source code, or the frontend.
