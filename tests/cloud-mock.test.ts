@@ -16,8 +16,36 @@ it('authenticates outbound, answers only read RPC, and reconnects after interrup
   );
   try {
     const [socket, request] = await connected;
-    expect(request.headers.authorization).toBe(`Bearer ${'c'.repeat(64)}`);
+    expect(request.headers.authorization).toBeUndefined();
     let reply = once(socket, 'message');
+    socket.send(
+      JSON.stringify({
+        id: 'auth1',
+        src: 'backend',
+        method: 'KVS.Get',
+        params: { key: 'smartgate_auth' },
+      }),
+    );
+    expect(JSON.parse(String((await reply)[0]))).toEqual({
+      id: 'auth1',
+      src: 'shelly1g3-mock',
+      dst: 'backend',
+      result: { value: 'c'.repeat(64), etag: 'mock-auth' },
+    });
+    reply = once(socket, 'message');
+    socket.send(
+      JSON.stringify({
+        id: 'private-key',
+        src: 'backend',
+        method: 'KVS.Get',
+        params: { key: 'another_key' },
+      }),
+    );
+    expect(JSON.parse(String((await reply)[0]))).toMatchObject({
+      id: 'private-key',
+      error: { code: -103 },
+    });
+    reply = once(socket, 'message');
     socket.send(
       JSON.stringify({
         id: 'read1',

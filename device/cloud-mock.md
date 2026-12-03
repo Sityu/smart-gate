@@ -1,5 +1,11 @@
 # Read-only cloud connectivity with a mock
 
+This is a backend test tool, not a firmware emulator. Device authentication now
+uses a native `KVS.Get` credential read instead of custom handshake headers; see
+the [authentication design and hardware acceptance checks](native-auth.md).
+Reconnect timing and concurrency behavior are backend/mock choices, not measured
+Shelly capabilities.
+
 The Mac runs a simulated Shelly that opens an outbound WebSocket to the Cloudflare
 backend. The backend sends narrowly allowed read RPC requests over that socket
 when an authenticated reader requests status. No port forwarding or Shelly Cloud
@@ -60,14 +66,15 @@ rotation rather than treating an edited local file as immediate revocation.
 
 ## Routes and behavior
 
-| Route                           | Authorization                                     | Purpose                            |
-| ------------------------------- | ------------------------------------------------- | ---------------------------------- |
-| `GET /health`                   | Public                                            | Service health only                |
-| `GET /devices/mock/connect`     | Bearer `MOCK_DEVICE_TOKEN` plus WebSocket upgrade | One outbound mock connection       |
-| `GET /api/v1/gates/mock/status` | Bearer `MOCK_READER_TOKEN`                        | Fresh, normalized simulated status |
+| Route                           | Authorization                                        | Purpose                               |
+| ------------------------------- | ---------------------------------------------------- | ------------------------------------- |
+| `GET /health`                   | Public                                               | Service health only                   |
+| `GET /devices/mock/connect`     | Provisional upgrade, then native KVS credential read | One verified outbound mock connection |
+| `GET /api/v1/gates/mock/status` | Bearer `MOCK_READER_TOKEN`                           | Fresh, normalized simulated status    |
 
-The tokens cannot be exchanged between roles. Missing or invalid credentials
-return 401; missing/shared server configuration fails closed with 503. Query
+The tokens cannot be exchanged between roles. Invalid reader credentials return 401. Device verification failures close the provisional socket with code 1008;
+two pending verification slots are allowed, with HTTP 429 when full.
+Missing/shared server configuration fails closed with 503. Query
 parameters are rejected. No generic RPC proxy, motion endpoint, or real-device
 route exists. All status/error responses use `Cache-Control: no-store`.
 
@@ -79,10 +86,12 @@ telemetry are validated. Responses explicitly include `simulated: true` and
 `gatePosition: "unknown"`; relay state does not establish physical gate position.
 
 An absent/disconnected device returns 503; a silent device returns 504 and its
-socket is closed. Malformed telemetry returns 502. A second device connection
-gets 409 without displacing the first. The mock retries network interruptions
-with delays of 1–30 seconds; 401, 403, and 409 stop retries so configuration or
-duplicate-process problems can be corrected.
+socket is closed. Malformed telemetry returns 502. A duplicate verified device
+is closed with code 1008 without displacing the first. The mock retries network
+interruptions with delays of 1–30 seconds; policy close 1008 and HTTP 401/403/409
+stop retries so configuration or duplicate-process problems can be corrected.
+The mock logs socket opening separately from successful authentication; a fresh
+successful status probe is the end-to-end readiness check.
 
 The Durable Object uses the hibernation API and socket attachments to restore
 device identity. No idle polling or recurring alarms keep it active. In-flight
@@ -95,7 +104,24 @@ Keep the account on Free. [Cloudflare pricing](https://developers.cloudflare.com
 
 ## What this proves
 
-Verified against the deployed Worker on 2026-12-03, version
+Current native-RPC authentication verification on 2026-12-03, version
+`aac527ea-13cd-4530-a914-954c230ae8a7`:
+
+- Headerless outbound WSS, native `KVS.Get` credential verification, and fresh
+  simulated status: HTTP 200 (initial round trip 2,116 ms).
+- Unauthenticated reader: HTTP 401. Wrong device credential and duplicate device
+  with the correct credential/identity: WebSocket close 1008. The original
+  connection remained readable afterward.
+- Mock stopped: HTTP 503; restarting it restored HTTP 200 telemetry.
+- 54 Node tests and 18 Workers-runtime tests passed, including provisional auth
+  limits/timeouts, restored-socket checks, and authenticated hibernation.
+
+The mock was stopped after verification. Real-device firmware, TLS trust, and
+mobile-network latency remain unverified. These results supersede the earlier
+header-based authentication behavior below.
+
+Historical verification of the earlier bearer-header implementation on
+2026-12-03, version
 `c0d9511c-7230-49d6-a5a7-bc0bc2899667`:
 
 - Fresh simulated status: HTTP 200, 255 ms initially and 252 ms after redeployment.
@@ -108,14 +134,15 @@ reconnect. Forced hibernation and network interruption/reconnect are covered
 separately by local runtime and WebSocket tests. Mobile-network latency and
 real-device behavior remain unverified. The test mock was stopped afterward.
 
-All 55 automated tests pass, covering token separation, fail-closed configuration, read-only
+That version passed 55 automated tests, covering token separation, fail-closed configuration, read-only
 telemetry, duplicate rejection, timeout, mid-request disconnect, reconnect, and
 forced hibernation in the Workers runtime. The mock connector also has an actual
 local WebSocket test covering outbound credentials, read RPC, write rejection,
 and reconnection. These tests use synthetic credentials only.
 
-This does not prove that the real Shelly firmware can attach the same header,
-validate the deployed certificate, or support the planned custom script RPC.
+The current native-RPC credential design removes the custom-header assumption.
+It does not prove that the real Shelly firmware can validate the deployed
+certificate or support the planned custom script RPC.
 Before connecting hardware, export the installed script and relay settings,
 verify native outbound WSS credentials/TLS on that firmware, and keep physical
 motion disabled. The mock-only developer tokens are not the future two-user

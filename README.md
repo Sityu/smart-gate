@@ -16,13 +16,18 @@ See [cloud mock instructions](device/cloud-mock.md) to run the simulated Shelly
 against the backend. The backend runs on Cloudflare; only the simulated device
 runs on your Mac.
 
-The cloud mock flow was verified on 2026-12-03, including protected status,
-stop/restart, and a read after redeployment. Latest deployed version:
-`c0d9511c-7230-49d6-a5a7-bc0bc2899667`. All 55 local tests pass. The test mock
-was stopped after verification; start it to obtain simulated telemetry.
+The cloud mock flow was verified on 2026-12-03, including native `KVS.Get`
+credential verification over headerless WSS, protected status, rejection of
+incorrect credentials/duplicate devices, and stop/restart. Latest deployed
+version: `aac527ea-13cd-4530-a914-954c230ae8a7`. All 72 backend tests pass. The test
+mock was stopped after verification; start it to obtain simulated telemetry.
+See the [authentication design and pending hardware checks](device/native-auth.md).
 
 The GitHub repository is public by the owner's subsequent decision. The
 [handoff](smartGate-MVP-handoff.md) records the roadmap and verified progress.
+Frontend work is now authorized in a separate chat using simulated data; see
+the [frontend handoff](smartGate-frontend-handoff.md). Backend development
+continues independently in the original chat.
 
 ## Portability
 

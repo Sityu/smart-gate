@@ -1,5 +1,5 @@
 import { env, exports } from 'cloudflare:workers';
-import { evictDurableObject, reset } from 'cloudflare:test';
+import { evictDurableObject, reset, runInDurableObject } from 'cloudflare:test';
 import { afterEach, expect, it } from 'vitest';
 
 const deviceToken = '1'.repeat(64);
@@ -15,32 +15,67 @@ function call(path: string, token?: string, upgrade = false) {
   return exports.default.fetch(`https://example.com${path}`, { headers });
 }
 
-async function connect(reply = true) {
-  const response = await call(connectPath, deviceToken, true);
+async function candidate(token?: string) {
+  const response = await call(connectPath, undefined, true);
   expect(response.status).toBe(101);
   const socket = response.webSocket!;
-  socket.accept();
   sockets.push(socket);
-  if (reply)
-    socket.addEventListener('message', (event) => {
-      const request = JSON.parse(String(event.data));
-      const result =
-        request.method === 'Shelly.GetDeviceInfo'
+  let replies = true;
+  const requests: Array<Record<string, unknown>> = [];
+  let first!: (request: Record<string, unknown>) => void;
+  const firstRequest = new Promise<Record<string, unknown>>((resolve) => {
+    first = resolve;
+  });
+  const closed = new Promise<CloseEvent>((resolve) =>
+    socket.addEventListener('close', resolve, { once: true }),
+  );
+  socket.addEventListener('message', (event) => {
+    const request = JSON.parse(String(event.data));
+    requests.push(request);
+    first(request);
+    if (request.method === 'KVS.Get' && !token) return;
+    if (request.method !== 'KVS.Get' && !replies) return;
+    const result =
+      request.method === 'KVS.Get'
+        ? { value: token, etag: 'synthetic' }
+        : request.method === 'Shelly.GetDeviceInfo'
           ? { id: 'shelly1g3-mock', ver: '2.2.0' }
           : {
               'switch:0': { output: false, temperature: { tC: 24.2 } },
               wifi: { rssi: -67 },
             };
-      socket.send(
-        JSON.stringify({
-          id: request.id,
-          src: 'shelly1g3-mock',
-          dst: request.src,
-          result,
-        }),
-      );
-    });
-  return socket;
+    socket.send(
+      JSON.stringify({
+        id: request.id,
+        src: 'shelly1g3-mock',
+        dst: request.src,
+        result,
+      }),
+    );
+  });
+  socket.accept();
+  return {
+    socket,
+    closed,
+    firstRequest,
+    requests,
+    setReplies(value: boolean) {
+      replies = value;
+    },
+  };
+}
+
+async function connect(reply = true) {
+  const device = await candidate(deviceToken);
+  await expect
+    .poll(async () => {
+      const response = await call(statusPath, readerToken);
+      await response.arrayBuffer();
+      return response.status;
+    })
+    .toBe(200);
+  device.setReplies(reply);
+  return device.socket;
 }
 
 afterEach(async () => {
@@ -51,8 +86,6 @@ afterEach(async () => {
 it.each([
   [statusPath, undefined, false],
   [statusPath, deviceToken, false],
-  [connectPath, undefined, true],
-  [connectPath, readerToken, true],
 ])('rejects unauthorized access to %s', async (path, token, upgrade) => {
   const response = await call(path, token, upgrade);
   expect(response.status).toBe(401);
@@ -64,6 +97,56 @@ it('reports offline when no authenticated mock is connected', async () => {
   const response = await call(statusPath, readerToken);
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ error: 'DEVICE_OFFLINE' });
+});
+
+it('allows a native headerless upgrade but sends no telemetry requests before credential verification', async () => {
+  const device = await candidate();
+  expect(await device.firstRequest).toMatchObject({
+    method: 'KVS.Get',
+    params: { key: 'smartgate_auth' },
+  });
+  expect((await call(statusPath, readerToken)).status).toBe(503);
+  expect(device.requests).toHaveLength(1);
+  expect(JSON.stringify(device.requests)).not.toContain(deviceToken);
+});
+
+it.each([readerToken, '0'.repeat(64)])(
+  'rejects a wrong KVS credential after upgrading',
+  async (token) => {
+    const device = await candidate(token);
+    expect((await device.closed).code).toBe(1008);
+    expect((await call(statusPath, readerToken)).status).toBe(503);
+  },
+);
+
+it('closes silent unauthenticated sockets and then allows a valid device', async () => {
+  const device = await candidate();
+  expect((await device.closed).code).toBe(1008);
+  await connect();
+  expect((await call(statusPath, readerToken)).status).toBe(200);
+});
+
+it('bounds concurrent unauthenticated candidates', async () => {
+  await candidate();
+  await candidate();
+  expect((await call(connectPath, undefined, true)).status).toBe(429);
+});
+
+it('closes a restored socket that has no persisted verification record', async () => {
+  const socket = await connect();
+  const closed = new Promise<CloseEvent>((resolve) =>
+    socket.addEventListener('close', resolve, { once: true }),
+  );
+  const stub = env.GATE_CONNECTION.getByName('mock');
+  // Simulate an older deployment's attachment: identity alone is not proof.
+  await runInDurableObject(stub, (_instance, state) => {
+    state
+      .getWebSockets('mock')[0]
+      .serializeAttachment({ deviceId: 'shelly1g3-mock' });
+  });
+  await evictDurableObject(stub);
+  expect((await call(statusPath, readerToken)).status).toBe(503);
+  expect((await closed).code).toBe(1008);
 });
 
 it('returns fresh simulated telemetry and recovers the socket after hibernation', async () => {
@@ -90,7 +173,8 @@ it('returns fresh simulated telemetry and recovers the socket after hibernation'
 
 it('rejects a duplicate connection without replacing the active mock', async () => {
   await connect();
-  expect((await call(connectPath, deviceToken, true)).status).toBe(409);
+  const duplicate = await candidate(deviceToken);
+  expect((await duplicate.closed).code).toBe(1008);
   expect((await call(statusPath, readerToken)).status).toBe(200);
 });
 

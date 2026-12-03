@@ -1,21 +1,46 @@
 import { DurableObject } from 'cloudflare:workers';
 import { isRecord, ReadonlyShellyRpc } from '../transport/ReadonlyShellyRpc';
 import { readMockStatus } from '../transport/readMockStatus';
+import { ShellyDeviceAuth } from '../transport/ShellyDeviceAuth';
 
 export class GateConnection extends DurableObject<Env> {
   private readonly clients = new Map<WebSocket, ReadonlyShellyRpc>();
+  private readonly candidates = new Map<WebSocket, ShellyDeviceAuth>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    for (const socket of ctx.getWebSockets('mock')) {
+      const attachment: unknown = socket.deserializeAttachment();
+      if (
+        !isRecord(attachment) ||
+        attachment.authenticated !== true ||
+        attachment.deviceId !== 'shelly1g3-mock'
+      )
+        socket.close(1008, 'Connection ended');
+    }
+  }
 
   private socket() {
-    return this.ctx
-      .getWebSockets('mock')
-      .find((socket) => socket.readyState === WebSocket.OPEN);
+    return this.ctx.getWebSockets('mock').find((socket) => {
+      const attachment: unknown = socket.deserializeAttachment();
+      return (
+        socket.readyState === WebSocket.OPEN &&
+        isRecord(attachment) &&
+        attachment.authenticated === true &&
+        attachment.deviceId === 'shelly1g3-mock'
+      );
+    });
   }
 
   private client(socket: WebSocket) {
     let client = this.clients.get(socket);
     if (!client) {
       const attachment: unknown = socket.deserializeAttachment();
-      if (!isRecord(attachment) || attachment.deviceId !== 'shelly1g3-mock')
+      if (
+        !isRecord(attachment) ||
+        attachment.authenticated !== true ||
+        attachment.deviceId !== 'shelly1g3-mock'
+      )
         throw new Error('DEVICE_OFFLINE');
       client = new ReadonlyShellyRpc(
         (frame) => socket.send(frame),
@@ -26,7 +51,7 @@ export class GateConnection extends DurableObject<Env> {
     return client;
   }
 
-  // Only the authenticated Worker route forwards an upgrade here.
+  // An upgrade is untrusted until the native KVS credential read succeeds.
   fetch(request: Request) {
     if (
       request.method !== 'GET' ||
@@ -34,11 +59,40 @@ export class GateConnection extends DurableObject<Env> {
       request.headers.get('Upgrade')?.toLowerCase() !== 'websocket'
     )
       return this.error('NOT_FOUND', 404);
-    if (this.socket()) return this.error('DEVICE_ALREADY_CONNECTED', 409);
+    if (this.candidates.size >= 2) return this.error('DEVICE_AUTH_BUSY', 429);
     const pair = new WebSocketPair();
-    pair[1].serializeAttachment({ deviceId: 'shelly1g3-mock' });
+    pair[1].serializeAttachment({
+      deviceId: 'shelly1g3-mock',
+      authenticated: false,
+    });
     this.ctx.acceptWebSocket(pair[1], ['mock']);
+    const authentication = new ShellyDeviceAuth(
+      (frame) => pair[1].send(frame),
+      'shelly1g3-mock',
+      this.env.MOCK_DEVICE_TOKEN,
+    );
+    this.candidates.set(pair[1], authentication);
+    // Keeps verification alive until settled; idle authenticated sockets hibernate.
+    this.ctx.waitUntil(this.verify(pair[1], authentication));
     return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  private async verify(socket: WebSocket, authentication: ShellyDeviceAuth) {
+    try {
+      await authentication.authenticated;
+      if (socket.readyState !== WebSocket.OPEN || this.socket()) {
+        this.drop(socket, 1008);
+        return;
+      }
+      socket.serializeAttachment({
+        deviceId: 'shelly1g3-mock',
+        authenticated: true,
+      });
+    } catch {
+      this.drop(socket, 1008);
+    } finally {
+      this.candidates.delete(socket);
+    }
   }
 
   async status() {
@@ -59,7 +113,7 @@ export class GateConnection extends DurableObject<Env> {
     }
   }
 
-  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     if (
       typeof message !== 'string' ||
       new TextEncoder().encode(message).byteLength > 65536
@@ -67,7 +121,16 @@ export class GateConnection extends DurableObject<Env> {
       this.drop(socket);
       return;
     }
-    this.client(socket).receive(message);
+    const authentication = this.candidates.get(socket);
+    if (authentication) await authentication.receive(message);
+    else {
+      const attachment: unknown = socket.deserializeAttachment();
+      if (!isRecord(attachment) || attachment.authenticated !== true) {
+        this.drop(socket, 1008);
+        return;
+      }
+      this.client(socket).receive(message);
+    }
   }
 
   webSocketClose(socket: WebSocket) {
@@ -77,10 +140,12 @@ export class GateConnection extends DurableObject<Env> {
     this.drop(socket);
   }
 
-  private drop(socket: WebSocket) {
+  private drop(socket: WebSocket, code = 1000) {
+    this.candidates.get(socket)?.disconnect();
+    this.candidates.delete(socket);
     this.clients.get(socket)?.disconnect();
     this.clients.delete(socket);
-    socket.close(1000, 'Connection ended');
+    socket.close(code, 'Connection ended');
   }
 
   private error(error: string, status: number) {

@@ -58,6 +58,8 @@ describe('read-only Shelly RPC', () => {
     'Ws.SetConfig',
     'Script.Start',
     'Unknown.GetStatus',
+    'KVS.Get',
+    'KVS.Set',
   ])('rejects %s without sending it', async (method) => {
     const { client, frames } = connection();
     await expect(client.request(method)).rejects.toThrow('METHOD_NOT_ALLOWED');

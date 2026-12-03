@@ -35,14 +35,13 @@ export function startCloudMock(
   function connect() {
     if (stopped) return;
     socket = new WebSocket(target, {
-      headers: { Authorization: `Bearer ${token}` },
       handshakeTimeout: 10000,
       maxPayload: 65536,
       followRedirects: false,
     });
     socket.on('open', () => {
       attempt = 0;
-      onState('connected');
+      onState('socket-open; awaiting credential verification');
     });
     socket.on('message', (data, binary) => {
       if (binary) {
@@ -58,8 +57,13 @@ export function startCloudMock(
           typeof request.method !== 'string'
         )
           return;
-        const result =
-          methods.has(request.method) && isRecord(request.params)
+        const credentialRead =
+          request.method === 'KVS.Get' &&
+          isRecord(request.params) &&
+          request.params.key === 'smartgate_auth';
+        const result = credentialRead
+          ? { value: token, etag: 'mock-auth' }
+          : methods.has(request.method) && isRecord(request.params)
             ? readResult(request.method, request.params)
             : { code: -103, message: 'Read-only mock method required' };
         socket.send(
@@ -85,8 +89,13 @@ export function startCloudMock(
     socket.on('error', () => {
       /* Close handler reconnects; never log headers or token. */
     });
-    socket.on('close', () => {
+    socket.on('close', (code) => {
       if (stopped) return;
+      if (code === 1008) {
+        stopped = true;
+        onState('rejected:device-auth-or-duplicate');
+        return;
+      }
       const delay = Math.min(30000, 1000 * 2 ** Math.min(attempt++, 5));
       onState('reconnecting');
       timer = setTimeout(connect, delay);

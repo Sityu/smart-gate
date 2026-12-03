@@ -1,6 +1,6 @@
 # smartGate — MVP project handoff
 
-**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 authenticated cloud connectivity is verified with a mock; real-device export and native outbound WSS remain pending. All 55 local tests pass; the last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
+**Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 native-RPC credential verification and cloud connectivity are verified with a mock; real-device export and native outbound WSS remain pending. All 72 backend tests pass; the last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
 **Roadmap date:** 2026-12-03  
 **Next task:** Resume M2 with real-device export and native WSS feasibility when the Shelly is reconnected; use the cloud mock meanwhile.\
 **Primary delivery target:** M3 — secure remote control through our own backend API, before any React frontend.
@@ -164,7 +164,41 @@ The device initiates and maintains the WSS connection; it is not exposed directl
 
 ### Important feasibility checks (do not skip)
 
-1. Verify Shelly outbound WSS authentication capabilities on firmware 2.2.0: exact `Ws.SetConfig` fields, URI/header credential support, trusted CA handling, RPC framing, reconnect behavior and any application-level ping traffic. Local Digest auth is not inherited by outbound WS. Do not treat device MAC or ID as a credential. Use a high-entropy per-device secret, validated TLS and server-side binding to the expected gate; redact secrets from logs. If a robust device-auth design cannot be implemented with native WSS, revisit MQTT TLS.
+Owner constraint (2026-12-03): design to the Shelly's actual capabilities. The
+Node mock is a backend test tool, not a firmware emulator or evidence of hardware
+support. Keep identity, permissions, history, and durable API idempotency in the
+backend. Keep device logic small and based on documented APIs plus tests on the
+installed firmware. Do not promise exactly-once physical execution, persistent
+device deduplication, or recovery of an interrupted timed sequence without proof.
+An ambiguous device outcome stays unknown; it must not trigger an automatic retry.
+
+Current evidence boundaries:
+
+- Native outbound WSS/RPC and CA validation are documented. Custom handshake
+  headers are not exposed in the documented `Ws` configuration. The mock now
+  uses a native `KVS.Get` credential read over TLS; this is our protocol built
+  from documented APIs, still awaiting real-device validation. See the
+  [authentication design](device/native-auth.md).
+  [Outbound WebSocket reference](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Ws/)
+- Custom script RPC handlers are documented, but availability and behavior on
+  this device/firmware still need a small read-only proof before use.
+  [Script RPC reference](https://shelly-api-docs.shelly.cloud/gen2/Scripts/APIs/RPCHandlers/)
+- The device scripting runtime is a restricted JavaScript environment, not Node;
+  promises and async functions are not supported. Keep device code separate from
+  TypeScript/Node mock and backend code.
+  [Language reference](https://shelly-api-docs.shelly.cloud/gen2/Scripts/LanguageReference/)
+- The existing local relay pulse and eight-second timer were reported working;
+  the installed source has not yet been exported. Do not replace these with
+  cloud-timed pulses or infer reboot recovery from normal operation.
+- The mock's concurrency cap and reconnect delays are our implementation choices,
+  not measured Shelly limits or timing guarantees. Mock command scenarios must
+  not introduce device capabilities that the production design depends on.
+
+While hardware is unavailable, backend-only authentication and permissions can
+progress independently. Device transport and command design must remain bounded
+by the documented interface and explicit pending hardware checks.
+
+1. Verify the native KVS credential-read design on firmware 2.2.0: `Ws.SetConfig` fields, trusted CA handling, `KVS.Get` framing, persistence, reconnect behavior and any application-level ping traffic. No custom handshake headers are assumed. Local Digest auth is not inherited by outbound WS. KVS is ordinary storage, so review every enabled RPC channel before provisioning. Do not treat device MAC or ID as a credential. Use a high-entropy per-device secret, validated TLS and server-side binding to the expected gate; redact secrets from logs. If a robust device-auth design cannot be implemented with native WSS, revisit MQTT TLS.
 2. Verify custom `Script.addRpcHandler()` availability and exact method naming/signature/transport behavior on this device. The previously proposed `Script.GateTrigger` and `Script.GatePedestrian` names are tentative, not working deployed RPCs. Prove with a read-only custom handler before allowing relay control.
 3. Verify current Cloudflare Access free-plan eligibility, `workers.dev` route protection, CLI token access, email PIN + Passkey enrollment and phone PWA behavior. Access must not intercept the Shelly WebSocket handshake. If necessary use separate free Worker hostnames and a shared internal binding; no paid domain without explicit approval. If Access cannot satisfy zero-cost/auth requirements, consider an alternative managed free-tier identity provider or invite-only auth with a reviewed library.
 4. Verify free-tier quotas and billing controls before deploying, including Workers, Durable Objects, Access and GitHub Actions. Earlier estimates: 100,000 Worker requests/day; 100,000 DO requests/day; 13,000 GB-s DO duration/day; SQLite free storage; Access up to 50 users. These are planning assumptions, not a live billing guarantee. No paid upgrades automatically.
@@ -181,7 +215,7 @@ The device initiates and maintains the WSS connection; it is not exposed directl
 | M5 | Mobile PWA | v0.5.0 | Both phones use the app |
 | M6 | Hardening and MVP release | v1.0.0 | Validated reliability, safety and cost |
 
-M1 → M2 → M3 is the critical path. No React work until remote control is working. Basic authentication and authorization are mandatory before any remote motion command in M3; M4 extends this to both users and the complete invite/passkey experience. Hardware and safety checks run in parallel and gate live motion tests.
+M1 → M2 → M3 is the backend critical path. Owner update (2026-12-03): frontend work may now proceed in a separate chat using simulated data, while backend development continues in the original chat. This supersedes the earlier prohibition on React work before remote control. See [the frontend handoff](smartGate-frontend-handoff.md) for scope and coordination. Basic authentication and authorization remain mandatory before any remote motion command in M3; M4 extends this to both users and the complete invite/passkey experience. Hardware and safety checks run in parallel and gate live motion tests.
 
 ### M0 — Local hardware prototype (functionally done)
 
@@ -245,17 +279,28 @@ uses Digest SHA-256 and saves private, Git-ignored snapshots. See
 prove native outbound WSS, device authentication, hibernation, or mobile access.
 No real script was exported or device configuration changed during this work.
 
-Cloud mock implementation: `GET /devices/mock/connect` authenticates a dedicated
-mock token, and `GET /api/v1/gates/mock/status` authenticates a different reader
+Cloud mock implementation: `GET /devices/mock/connect` accepts a provisional
+headerless socket and verifies a dedicated mock token through native `KVS.Get`.
+`GET /api/v1/gates/mock/status` authenticates a different reader
 token. Only the `mock` Durable Object is routed; the physical `home` device and
 all motion routes remain absent. The Mac mock opens outbound WSS and reconnects
 after interruption. Socket attachments preserve identity across hibernation;
 status uses fresh RPC with timeout/disconnect handling. `.dev.vars` contains
 locally generated credentials, uploaded only as Cloudflare secret bindings.
-See [cloud mock runbook](device/cloud-mock.md). Native Shelly header support,
+See [cloud mock runbook](device/cloud-mock.md) and
+[native authentication design](device/native-auth.md). Real Shelly KVS behavior,
 certificate trust, custom script RPC, and mobile-network tests remain pending.
 
-Verified 2026-12-03: 41 Node tests and 14 Workers-runtime tests pass, including
+Latest verification on 2026-12-03: 54 Node tests and 18 Workers-runtime tests pass.
+Version `aac527ea-13cd-4530-a914-954c230ae8a7` verified headerless WSS authentication,
+fresh mock telemetry (HTTP 200, initial round trip 2,116 ms), incorrect credentials
+and authenticated duplicates (close 1008), unauthorized reader access (401),
+and mock stop/restart (503 then 200). The original verified connection remained
+readable after rejected candidates. Local tests also cover authentication
+timeouts, provisional connection limits, hibernation, and restored unverified
+socket rejection. The mock was stopped afterward. No hardware was contacted.
+
+Historical verification on 2026-12-03: 41 Node tests and 14 Workers-runtime tests passed, including
 forced hibernation. Deployed version `c0d9511c-7230-49d6-a5a7-bc0bc2899667` returned
 fresh mock telemetry over authenticated WSS/HTTPS (255 ms initially, 252 ms after
 redeploy). Unauthorized and swapped-role credentials returned 401; duplicate
@@ -298,7 +343,7 @@ Example planned response:
 - [ ] Refactor device script into shared command handlers; preserve existing local HTTP API behavior. Keep the 8-second timer on-device.
 - [ ] Implement custom RPC handlers with verified method names; support only narrowly scoped commands, not arbitrary RPC forwarding.
 - [ ] Implement authenticated owner access, gate-scoped authorization and actor identity in the audit log **before enabling motion**. Verify identity tokens server-side (issuer, audience, signature, expiration), rather than trusting caller-supplied identity headers.
-- [ ] Implement standard trigger and pedestrian REST endpoints, command IDs, expiration, durable deduplication (including device restart), per-gate serialization and cooldown/busy handling.
+- [ ] Implement standard trigger and pedestrian REST endpoints, command IDs, expiration, durable backend idempotency, per-gate serialization and cooldown/busy handling. Separately prove any device-side expiry/deduplication behavior and its reboot limits; backend records alone cannot guarantee exactly-once physical execution. Keep interrupted or ambiguous outcomes unknown without replay.
 - [ ] Prevent expired or offline-queued commands, retry/replay on reconnection, and concurrent conflicting actions. A busy flag does not protect against local remotes or raw local RPC; account for this limitation.
 - [ ] Persist command lifecycle and outcomes to SQLite; acknowledge first pulse separately from completion of timed sequence. A relay acknowledgement is not proof of movement or position.
 - [ ] Return explicit offline, busy, timeout/unknown, duplicate and rejected outcomes. Never blindly retry an ambiguous command; an idempotency retry with the same key returns the existing result rather than moving the gate again.
@@ -353,6 +398,13 @@ Owner: control, status, history and access administration (initially dashboard-m
 ## 6. Proposed API contract
 
 Not yet implemented/deployed. Use JSON and versioned routes. Motion routes must be POST-only, authorized and never cached.
+
+Owner clarification (2026-12-03): the STOP button sends exactly the same Shelly
+command and relay pulse parameters as full opening, through the shared trigger
+route. It remains a separate UI action and scheduling/audit intent; it must not
+start an opening animation. No separate Shelly stop RPC is required. Handling a
+pending pedestrian second pulse still needs verification before enabling motion.
+The shared pulse's physical effect depends on the gate controller's current state.
 
 | Method | Route | Meaning |
 |---|---|---|
@@ -437,6 +489,10 @@ These are references for the next implementation session, not a claim that all c
 - Vitest: https://vitest.dev/
 
 ## 10. Instructions for the new chat
+
+The instructions below concern backend continuation. For the separately authorized
+frontend chat, use [smartGate-frontend-handoff.md](smartGate-frontend-handoff.md)
+and its starter prompt; frontend implementation may proceed now with fixtures.
 
 Treat this handoff as project context. Resume from the verified progress in section 5: finish the pending M1 setup and proceed to **M2 — Remote Shelly connectivity (read-only)**. The public GitHub repository and deployed health endpoint now exist; verify their current state before changing them. Do not revisit the entire stack selection or start with frontend design unless a feasibility issue requires it. Use current official docs for changing SDKs, free-tier rules and device RPC details. Guide the owner in small, testable steps with exact terminal commands suitable for macOS. Prefer read-only tests and simulations before physical motion. Do not request or expose passwords, private tokens, or real user email addresses unnecessarily. Keep working local control intact. Update milestones only when verified.
 
