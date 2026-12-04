@@ -194,14 +194,16 @@ h1 {
   min-width: 0;
   min-height: 194px;
   padding: 20px 12px;
-  border: 1px solid #3c404b;
+  border: 1px solid #537ebb;
   border-radius: 22px;
   background: #24272f;
-  color: #f0f2f6;
+  color: #9dc3ff;
+  box-shadow: 0 4px 14px #00000030;
   cursor: pointer;
   transition:
     background 0.2s,
     border-color 0.2s,
+    color 0.2s,
     box-shadow 0.2s,
     transform 0.2s;
 }
@@ -209,8 +211,8 @@ h1 {
   min-height: 256px;
 }
 .control-button[aria-disabled='false']:hover {
-  background: #2c303a;
-  border-color: #646b7c;
+  background: #2b2f38;
+  border-color: #8db9ff;
 }
 .control-button[aria-disabled='false']:active {
   transform: scale(0.975);
@@ -224,17 +226,18 @@ h1 {
   cursor: not-allowed;
 }
 .control-button[aria-disabled='true']:not([aria-busy='true']) {
-  color: #9299a7;
-  background: #1d2027;
-  border-color: #323640;
+  color: #858d9b;
+  background: #1a1d23;
+  border-color: #30343d;
+  box-shadow: none;
 }
 .control-button[aria-busy='true'] {
-  color: #d7e5ff;
-  background: #24395c;
-  border-color: #6b9cfb;
+  color: #e0ecff;
+  background: #24272f;
+  border-color: #8cb9ff;
   box-shadow:
-    0 0 0 1px #6b9cfb30,
-    0 0 32px #407ee915;
+    0 0 0 1px #8cb9ff40,
+    0 0 16px #407ee915;
 }
 .control-icon {
   display: grid;
@@ -244,13 +247,16 @@ h1 {
   margin-bottom: 12px;
 }
 .control-caption {
-  color: #aeb5c2;
+  color: #c3d4ee;
   font-size: 0.875rem;
   line-height: 1.5;
   margin-top: 6px;
 }
+.control-button[aria-disabled='true']:not([aria-busy='true']) .control-caption {
+  color: #9aa2af;
+}
 .control-button[aria-busy='true'] .control-caption {
-  color: #b7ccef;
+  color: #e0ecff;
 }
 .car-scene {
   width: 112px;
@@ -338,30 +344,38 @@ h1 {
   width: 100%;
   min-height: 48px;
   margin-top: 12px;
-  border: 1px solid #99535b;
+  border: 1px solid #38363d;
   border-radius: 12px;
-  background: #392329;
-  color: #ffc0c4;
+  background: #1a1d23;
+  color: #a78f96;
   font-size: 0.875rem;
   font-weight: 650;
   letter-spacing: 0.08em;
   cursor: pointer;
   transition:
     background 0.2s,
-    border-color 0.2s;
+    border-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
 }
 .stop-button[aria-disabled='false'] {
-  background: #913744;
-  border-color: #e5848e;
+  background: #b13c4b;
+  border-color: #f48793;
   color: #fff3f4;
+  box-shadow: 0 4px 14px #00000030;
 }
 .stop-button[aria-disabled='false']:hover {
-  background: #ab4150;
+  background: #c44758;
+}
+.stop-button[aria-disabled='false']:active {
+  transform: scale(0.985);
 }
 .stop-button[aria-disabled='true'] {
   cursor: not-allowed;
-  color: #b98f94;
-  border-color: #614048;
+}
+.stop-button[aria-disabled='true'] svg {
+  color: #95616b;
 }
 .connection-summary {
   display: flex;

@@ -7,7 +7,7 @@ export function SlidingGate({ frame }: { frame: GateFrame }) {
 
   const caption =
     frame.phase === 'opening'
-      ? `Opening · ${frame.seconds}s remaining`
+      ? `Opening · ${frame.seconds}s`
       : frame.phase === 'paused' && frame.seconds > 0
         ? `Paused · closes in ${frame.seconds}s`
         : frame.phase === 'holding'
@@ -35,8 +35,8 @@ export function SlidingGate({ frame }: { frame: GateFrame }) {
             data-position={frame.position}
             style={
               {
-                transform: `translateX(${frame.position * 176}px)`,
-                '--gate-resting-position': `${frame.phase === 'holding' || frame.phase === 'paused' ? frame.position * 176 : 0}px`,
+                transform: `translateX(${frame.position * -176}px)`,
+                '--gate-resting-position': `${frame.phase === 'holding' || frame.phase === 'paused' ? frame.position * -176 : 0}px`,
               } as CSSProperties
             }
           >

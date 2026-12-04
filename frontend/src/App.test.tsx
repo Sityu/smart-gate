@@ -430,17 +430,17 @@ describe('gate controls', () => {
     const active = screen.getByRole('button', { name });
     fireEvent.click(active);
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-      `Opening · ${Math.ceil(seconds)}s remaining`,
+      `Opening · ${Math.ceil(seconds)}s`,
     );
     await advance(1_000);
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-      `Opening · ${Math.ceil(seconds - 1)}s remaining`,
+      `Opening · ${Math.ceil(seconds - 1)}s`,
     );
     fireEvent.click(active);
     await advance((seconds - 1) * 1_000 - 500);
     expect(active).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-      '1s remaining',
+      'Opening · 1s',
     );
     await advance(500);
     expect(active).toHaveAttribute('aria-busy', 'false');
@@ -448,7 +448,7 @@ describe('gate controls', () => {
       /closes in 20s/i,
     );
     expect(screen.getByLabelText('Gate illustration')).not.toHaveTextContent(
-      /remaining/i,
+      /Opening ·/i,
     );
   });
 
