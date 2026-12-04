@@ -62,6 +62,9 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
         ? opening.entry
         : (stop.entry ?? opening.entry);
   const authError = opening.entry?.authError ?? stop.entry?.authError;
+  useEffect(() => {
+    if (live.needsSignIn || authError === 401) location.replace('/auth');
+  }, [live.needsSignIn, authError]);
   const observedAt = live.observation?.telemetry?.observedAt;
   const deviceReady =
     !signingOut &&
@@ -133,12 +136,6 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
       latest.error === 'STORAGE_UNAVAILABLE'
         ? 'Cannot save this request. Check browser storage and try again.'
         : 'Request rejected. Reload to check your access.';
-  if (
-    animated &&
-    opening.entry?.command?.state === 'acknowledged' &&
-    lastIntent !== 'stop'
-  )
-    feedback = `Opening request acknowledged · ${remainingSeconds}s remaining`;
   if (live.observation?.issue || live.refreshing) feedback = live.message;
   if (live.stale && !live.observation?.issue)
     feedback = 'Device status is stale. Waiting for a fresh reading…';

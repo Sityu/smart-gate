@@ -1,4 +1,4 @@
-import { LogIn, Square } from 'lucide-react';
+import { History, LogIn, Square, Thermometer } from 'lucide-react';
 import { CarIcon } from './CarIcon';
 import { FootprintsIcon } from './FootprintsIcon';
 import { SlidingGate } from './SlidingGate';
@@ -59,6 +59,8 @@ export function GateScreen({
     : observation?.service === 'available'
       ? 'Available'
       : 'Unavailable';
+  const closeNext =
+    gate.animation.phase === 'paused' && gate.animation.seconds > 0;
 
   let feedback = 'Ready to open.';
   if (gate.result === 'completed') {
@@ -66,18 +68,9 @@ export function GateScreen({
       ? 'Ready for another opening.'
       : 'Please wait a moment…';
   }
+  if (gate.animation.phase !== 'closed') feedback = '';
   if (stale) feedback = 'Observation is stale. Reload to refresh.';
   if (observation?.issue) feedback = issueMessages[observation.issue];
-  if (gate.result === 'stopped') feedback = 'Ready for another opening.';
-  if (action) {
-    const opening = action === 'start' ? 'Full opening' : 'Partial opening';
-    feedback = `${opening} · ${gate.remainingSeconds}s remaining`;
-  }
-  if (gate.animation.phase === 'holding')
-    feedback = `Closes in ${gate.animation.seconds}s`;
-  if (gate.animation.phase === 'closing') feedback = 'Closing';
-  if (gate.animation.phase === 'paused' && gate.animation.seconds > 0)
-    feedback = `Paused · closes in ${gate.animation.seconds}s`;
   if (refreshing) feedback = 'Checking simulated status…';
   if (feedbackOverride !== undefined) feedback = feedbackOverride;
 
@@ -113,7 +106,10 @@ export function GateScreen({
             )}
           </span>
           <dl className="last-opened" aria-label={historyLabel}>
-            <dt>{historyLabel}</dt>
+            <dt title={historyLabel}>
+              <History size={15} aria-hidden="true" />
+              <span className="sr-only">{historyLabel}</span>
+            </dt>
             <dd>
               {openedAt && !Number.isNaN(openedAt.getTime()) ? (
                 <time dateTime={openedAt.toISOString()}>
@@ -131,6 +127,21 @@ export function GateScreen({
               )}
             </dd>
           </dl>
+          <div
+            className="temperature-summary"
+            aria-label="Device temperature"
+            title="Device temperature"
+          >
+            <Thermometer size={15} aria-hidden="true" />
+            <span>
+              {temperature === undefined
+                ? 'Unavailable'
+                : `${temperature.toFixed(1)} °C`}
+            </span>
+            {temperature !== undefined && (stale || observation?.issue) && (
+              <span className="detail-note">Last known</span>
+            )}
+          </div>
         </section>
         <div className="account-summary" aria-label="Signed-in user">
           {signInRequired || !userLabel ? (
@@ -173,8 +184,11 @@ export function GateScreen({
             <span className="control-icon">
               <FootprintsIcon />
             </span>
-            <span className="control-label">On foot</span>
-            <span className="control-caption">Partial opening</span>
+            <span className="control-caption">
+              {closeNext && canPedestrian !== false
+                ? 'Close gate'
+                : 'Partial opening'}
+            </span>
             {action === 'pedestrian' && (
               <span
                 className="action-progress"
@@ -193,8 +207,9 @@ export function GateScreen({
             <span className="control-icon">
               <CarIcon />
             </span>
-            <span className="control-label">By car</span>
-            <span className="control-caption">Full opening</span>
+            <span className="control-caption">
+              {closeNext ? 'Close gate' : 'Full opening'}
+            </span>
             {action === 'start' && (
               <span
                 className="action-progress"
@@ -227,27 +242,16 @@ export function GateScreen({
         </p>
         {recovery}
 
-        <div className="connection-summary" aria-label="Connection details">
-          <div className="temperature-summary" aria-label="Device temperature">
-            <p className="detail-label">Device temperature</p>
-            <div className="temperature-value">
-              <p className="detail-value">
-                {temperature === undefined
-                  ? 'Unavailable'
-                  : `${temperature.toFixed(1)} °C`}
-              </p>
-              {temperature !== undefined && (stale || observation?.issue) && (
-                <p className="detail-note">Last known</p>
-              )}
-            </div>
+        {serviceStatus !== 'Available' && (
+          <div className="connection-summary" aria-label="Connection details">
+            <dl>
+              <div>
+                <dt>Service</dt>
+                <dd data-testid="service-status">{serviceStatus}</dd>
+              </div>
+            </dl>
           </div>
-          <dl>
-            <div>
-              <dt>Service</dt>
-              <dd data-testid="service-status">{serviceStatus}</dd>
-            </div>
-          </dl>
-        </div>
+        )}
       </main>
     </>
   );

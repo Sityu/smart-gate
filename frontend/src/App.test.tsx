@@ -11,10 +11,10 @@ function setScenario(scenario: string) {
 }
 
 function buttons() {
-  return [
-    screen.getByRole('button', { name: /By car.*full opening/i }),
-    screen.getByRole('button', { name: /On foot/i }),
-  ];
+  const [partial, full] = screen.getAllByRole('button', {
+    name: /partial opening|full opening|close gate/i,
+  });
+  return [full, partial];
 }
 
 function expectUnavailable() {
@@ -50,8 +50,8 @@ afterEach(() => {
 
 describe('gate controls', () => {
   it.each([
-    [/On foot/i, 3_300, 0.22],
-    [/By car.*full opening/i, 15_000, 1],
+    [/Partial opening/i, 3_300, 0.22],
+    [/Full opening/i, 15_000, 1],
   ] as const)(
     'animates %s, holds open for 20 seconds, then closes',
     async (name, duration, target) => {
@@ -68,6 +68,7 @@ describe('gate controls', () => {
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /closes in 20s/i,
       );
+      expect(screen.getAllByText(/closes in 20s/i)).toHaveLength(1);
       await advance(19_900);
       expect(Number(leaf().getAttribute('data-position'))).toBeCloseTo(target);
       await advance(100 + duration / 2);
@@ -93,6 +94,9 @@ describe('gate controls', () => {
       await advance(1_000);
       fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
       await advance(5_000);
+      expect(
+        screen.getAllByRole('button', { name: 'Close gate' }),
+      ).toHaveLength(2);
       fireEvent.click(buttons()[nextIndex]);
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /closing/i,
@@ -126,7 +130,7 @@ describe('gate controls', () => {
     },
   );
 
-  it.each([/By car.*full opening/i, /On foot/i])(
+  it.each([/Full opening/i, /Partial opening/i])(
     'stops the active %s demo and cancels its pending completion',
     async (name) => {
       render(<App />);
@@ -321,6 +325,7 @@ describe('gate controls', () => {
       expect(button).toHaveAttribute('aria-disabled', 'false'),
     );
     expect(screen.getByRole('status')).toHaveTextContent(/ready to open/i);
+    expect(screen.queryByTestId('service-status')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -349,7 +354,10 @@ describe('gate controls', () => {
         expect(button).toHaveAttribute('aria-busy', 'false');
       });
       expect(screen.getByTestId('device-status')).toHaveTextContent(device);
-      expect(screen.getByTestId('service-status')).toHaveTextContent(service);
+      if (service.source === 'available')
+        expect(screen.queryByTestId('service-status')).not.toBeInTheDocument();
+      else
+        expect(screen.getByTestId('service-status')).toHaveTextContent(service);
     },
   );
 
@@ -398,7 +406,9 @@ describe('gate controls', () => {
     expectUnavailable();
     await advance(1);
     expect(gate).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getByRole('status')).toHaveTextContent(/closes in 20s/i);
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      /closes in 20s/i,
+    );
     expectUnavailable();
     fireEvent.click(pedestrian);
     expect(pedestrian).toHaveAttribute('aria-busy', 'false');
@@ -412,32 +422,35 @@ describe('gate controls', () => {
   });
 
   it.each([
-    [/On foot/i, 'Partial opening', 3.3],
-    [/By car.*full opening/i, 'Full opening', 15],
-  ])(
-    'counts down the %s animation until completion',
-    async (name, label, seconds) => {
-      render(<App />);
-      await advance();
-      const active = screen.getByRole('button', { name });
-      fireEvent.click(active);
-      expect(screen.getByRole('status')).toHaveTextContent(
-        `${label} · ${Math.ceil(seconds)}s remaining`,
-      );
-      await advance(1_000);
-      expect(screen.getByRole('status')).toHaveTextContent(
-        `${label} · ${Math.ceil(seconds - 1)}s remaining`,
-      );
-      fireEvent.click(active);
-      await advance((seconds - 1) * 1_000 - 500);
-      expect(active).toHaveAttribute('aria-busy', 'true');
-      expect(screen.getByRole('status')).toHaveTextContent('1s remaining');
-      await advance(500);
-      expect(active).toHaveAttribute('aria-busy', 'false');
-      expect(screen.getByRole('status')).toHaveTextContent(/closes in 20s/i);
-      expect(screen.getByRole('status')).not.toHaveTextContent(/remaining/i);
-    },
-  );
+    [/Partial opening/i, 3.3],
+    [/Full opening/i, 15],
+  ])('counts down the %s animation until completion', async (name, seconds) => {
+    render(<App />);
+    await advance();
+    const active = screen.getByRole('button', { name });
+    fireEvent.click(active);
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      `Opening · ${Math.ceil(seconds)}s remaining`,
+    );
+    await advance(1_000);
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      `Opening · ${Math.ceil(seconds - 1)}s remaining`,
+    );
+    fireEvent.click(active);
+    await advance((seconds - 1) * 1_000 - 500);
+    expect(active).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      '1s remaining',
+    );
+    await advance(500);
+    expect(active).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      /closes in 20s/i,
+    );
+    expect(screen.getByLabelText('Gate illustration')).not.toHaveTextContent(
+      /remaining/i,
+    );
+  });
 
   it('discards the previous read when a different scenario loads', async () => {
     const view = render(<App />);

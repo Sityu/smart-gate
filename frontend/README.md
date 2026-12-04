@@ -14,6 +14,9 @@ passkey enrollment automatically returns to the gate-control app.
 The header's **Sign out** button revokes the session and reloads the app. No credentials enter frontend
 configuration or browser storage.
 
+Unauthenticated or expired sessions automatically redirect to `/auth`; network
+errors and denied gate permissions stay on the gate screen.
+
 The account name/email and temperature come from the backend. The backend still
 serves a mock device, identified in the connected status message. **Last triggered**
 uses `lastTriggeredAt` (or an acknowledged full-opening command timestamp), with
@@ -157,12 +160,14 @@ commands build and serve the combined frontend and backend.
   and does not change when the sample status refreshes.
 - Device connectivity and service availability are separate. A successful read
   only establishes connectivity at that observation, never physical gate position.
-- Device connection is a small dot in the top-left header, beside **Last opened**: green
+- Device connection is a small dot in the top-left header, beside the opening history icon: green
   for a fresh online observation and red otherwise. A tooltip and screen-reader
   text retain the detailed state, including offline, stale, unknown and checking.
-  The last observation remains available to screen readers; service availability
-  and device temperature appear below the controls in smaller, quieter text.
-- **Last opened** appears in the top-left header, opposite the user account.
+  The last observation remains available to screen readers. Device temperature
+  appears beside the date, or beneath it on narrow screens, with a thermometer icon.
+  Service errors remain below the controls; healthy service status is hidden.
+- The opening history icon and date appear in the top-left header, opposite the user account.
+  **Last opened** remains available as a tooltip and screen-reader label.
   The preview supplies a sample
   timestamp from two hours before page load through the optional `App`
   `lastOpenedAt` presentation input. Missing or invalid dates show **Unknown**.
@@ -177,6 +182,10 @@ commands build and serve the combined frontend and backend.
   **Not signed in** when no user is supplied. This is a presentation input for
   the demo only. Connected mode uses the authenticated session instead.
 - There is no activity panel, history API or persistent cache.
+
+The gate countdown appears only beneath the illustration. Paused controls show
+**Close gate**, and healthy service status is hidden while service errors remain
+visible. Icons replace the former On foot and By car headings.
 
 ## Code boundaries
 

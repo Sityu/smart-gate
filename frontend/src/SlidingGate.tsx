@@ -6,13 +6,17 @@ export function SlidingGate({ frame }: { frame: GateFrame }) {
   const clipId = useId();
 
   const caption =
-    frame.phase === 'paused' && frame.seconds > 0
-      ? `Paused · closes in ${frame.seconds}s`
-      : frame.phase === 'holding'
-        ? `Closes in ${frame.seconds}s`
-        : frame.phase === 'closed'
-          ? ''
-          : `${frame.phase === 'paused' ? 'Paused' : frame.phase === 'opening' ? 'Opening' : 'Closing'}`;
+    frame.phase === 'opening'
+      ? `Opening · ${frame.seconds}s remaining`
+      : frame.phase === 'paused' && frame.seconds > 0
+        ? `Paused · closes in ${frame.seconds}s`
+        : frame.phase === 'holding'
+          ? `Closes in ${frame.seconds}s`
+          : frame.phase === 'closed'
+            ? ''
+            : frame.phase === 'paused'
+              ? 'Paused'
+              : 'Closing';
 
   return (
     <figure className="sliding-gate" aria-label="Gate illustration">
@@ -68,7 +72,9 @@ export function SlidingGate({ frame }: { frame: GateFrame }) {
           <circle className="gate-lamp" cx="269" cy="7" r="2" />
         </g>
       </svg>
-      <figcaption>{caption}</figcaption>
+      <figcaption aria-live="polite" aria-atomic="true">
+        {caption}
+      </figcaption>
     </figure>
   );
 }

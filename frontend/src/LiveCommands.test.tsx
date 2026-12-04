@@ -17,12 +17,13 @@ async function advance(ms = 0) {
   await act(() => vi.advanceTimersByTimeAsync(ms));
 }
 function car() {
-  return screen.getByRole('button', { name: /By car/i });
+  return screen.getByRole('button', { name: /Full opening|Close gate/i });
 }
 function stop() {
   return screen.getByRole('button', { name: 'STOP' });
 }
 beforeEach(() => {
+  vi.stubGlobal('location', { replace: vi.fn() });
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-03T14:00:00Z'));
   sessionStorage.clear();
@@ -127,10 +128,12 @@ it.each([401, 403])(
     fireEvent.click(stop());
     await advance(5_000);
     expect(posted).toHaveLength(1);
-    if (status === 401)
+    if (status === 401) {
+      expect(location.replace).toHaveBeenCalledWith('/auth');
       expect(
         screen.getByRole('link', { name: /sign in with passkey/i }),
       ).toBeInTheDocument();
+    } else expect(location.replace).not.toHaveBeenCalled();
   },
 );
 afterEach(() => {
@@ -146,7 +149,7 @@ it('sends one expiring opening request, tracks its ACK, and leaves partial openi
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(stop());
   expect(posted).toHaveLength(0);
-  const pedestrian = screen.getByRole('button', { name: /On foot/i });
+  const pedestrian = screen.getByRole('button', { name: /Partial opening/i });
   expect(pedestrian).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(pedestrian);
   fireEvent.click(car());

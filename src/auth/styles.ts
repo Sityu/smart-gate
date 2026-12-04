@@ -8,8 +8,8 @@ export const authStyles = `
   .brand svg { width: 30px; height: 30px; color: #89b0ff; }
   main { width: 100%; max-width: 420px; margin: auto 0; padding: 40px 0; }
   .card { padding: 36px 30px 26px; border: 1px solid #343943; border-radius: 28px; background: #1d2027; text-align: center; box-shadow: 0 16px 48px #00000018; }
-  .passkey-icon { display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto 28px; border: 1px solid #3c5378; border-radius: 24px; color: #a7c7ff; background: #25334b; }
-  .passkey-icon svg { width: 48px; height: 48px; }
+  .gate-illustration { width: 96px; margin: 0 auto 28px; color: #a7c7ff; }
+  .gate-illustration svg { display: block; width: 100%; height: auto; }
   h1 { margin: 0; font-size: 32px; font-weight: 550; letter-spacing: -1.2px; line-height: 1.2; }
   .intro { margin: 14px auto 28px; max-width: 29ch; color: #b7bfce; font-size: 16px; line-height: 1.6; }
   button, a { -webkit-tap-highlight-color: transparent; }

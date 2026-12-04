@@ -21,13 +21,17 @@ export function authPage() {
     </a>
     <main>
       <section class="card" aria-labelledby="heading">
-        <div class="passkey-icon" aria-hidden="true">
-          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <path d="M8 24a16 16 0 0 1 32 0m-32 6v-2m32 2v-2M13 30v-6a11 11 0 0 1 22 0v7m-22 4v2m22-1v3M18 37V24a6 6 0 0 1 12 0v14M24 24v17M17 8a19 19 0 0 1 14 0"/>
+        <div class="gate-illustration" aria-hidden="true">
+          <svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="7" y="9" width="4" height="31" rx="1"/>
+            <rect x="53" y="9" width="4" height="31" rx="1"/>
+            <rect x="13" y="14" width="38" height="23" rx="1"/>
+            <path d="M19 14v23m7-23v23m6-23v23m6-23v23m7-23v23M4 42h56"/>
+            <circle cx="19" cy="40" r="1.5"/><circle cx="45" cy="40" r="1.5"/>
           </svg>
         </div>
         <h1 id="heading">Welcome back</h1>
-        <p id="intro" class="intro">Your gate is a touch away. Sign in with your passkey.</p>
+        <p id="intro" class="intro">Sign in securely with your passkey.</p>
         <button id="enroll" class="button primary" hidden>
           <span>Create passkey</span><span class="spinner" aria-hidden="true"></span>
           <svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

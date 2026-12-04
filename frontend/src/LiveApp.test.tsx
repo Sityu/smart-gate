@@ -35,6 +35,7 @@ function renderLive() {
   return render(<App mode="live" />);
 }
 beforeEach(() => {
+  vi.stubGlobal('location', { replace: vi.fn() });
   sessionStorage.clear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-03T14:00:00Z'));
@@ -110,7 +111,7 @@ it('uses the session and backend telemetry without enabling motion or inventing 
     /mock.*controls unavailable/i,
   );
   screen
-    .getAllByRole('button', { name: /on foot|by car|stop/i })
+    .getAllByRole('button', { name: /partial opening|full opening|stop/i })
     .forEach((button) => {
       expect(button).toHaveAttribute('aria-disabled', 'true');
       fireEvent.click(button);
@@ -179,7 +180,7 @@ it('keeps the user signed in and offers retry when sign out fails', async () => 
   expect(replace).not.toHaveBeenCalled();
 });
 
-it('offers passkey sign-in without polling or sample identity when unauthorized', async () => {
+it('redirects to passkey sign-in without polling or sample identity when unauthorized', async () => {
   sessionCode = 401;
   sessionBody = { error: 'UNAUTHORIZED' };
   renderLive();
@@ -192,6 +193,7 @@ it('offers passkey sign-in without polling or sample identity when unauthorized'
     'Unavailable',
   );
   expect(requests).toHaveBeenCalledTimes(1);
+  expect(location.replace).toHaveBeenCalledWith('/auth');
 });
 
 it('does not request status without the mock read permission', async () => {
@@ -213,8 +215,12 @@ it.each([
     statusBody = { error };
     renderLive();
     await advance();
+    expect(location.replace).not.toHaveBeenCalled();
     expect(screen.getByTestId('device-status')).toHaveTextContent(device);
-    expect(screen.getByTestId('service-status')).toHaveTextContent(service);
+    if (service.source === 'Available')
+      expect(screen.queryByTestId('service-status')).not.toBeInTheDocument();
+    else
+      expect(screen.getByTestId('service-status')).toHaveTextContent(service);
     expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
       'Unavailable',
     );

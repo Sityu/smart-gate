@@ -88,16 +88,17 @@ h1 {
   line-height: 1.25;
 }
 .device-connection {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: 10px auto auto;
+  align-items: center;
+  gap: 4px 10px;
   flex-shrink: 0;
   text-align: left;
 }
 .connection-indicator {
   width: 10px;
   height: 10px;
-  margin-top: 5px;
+  margin-top: 0;
   flex: none;
   border-radius: 50%;
   background: currentColor;
@@ -105,12 +106,16 @@ h1 {
 }
 .last-opened {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   color: #bcc3ce;
   font-size: 0.8125rem;
   line-height: 1.5;
+}
+.last-opened dt {
+  display: flex;
+  align-items: center;
 }
 .last-opened dd {
   margin: 0;
@@ -229,11 +234,6 @@ h1 {
   width: 100%;
   height: 72px;
   margin-bottom: 12px;
-}
-.control-label {
-  font-size: 1.1875rem;
-  font-weight: 550;
-  letter-spacing: -0.025em;
 }
 .control-caption {
   color: #aeb5c2;
@@ -366,13 +366,6 @@ h1 {
   font-size: 0.8125rem;
   line-height: 1.6;
 }
-.connection-summary .detail-label {
-  font-size: 0.75rem;
-}
-.connection-summary .detail-value {
-  font-size: 0.875rem;
-  color: #b7bdc9;
-}
 .connection-summary dl {
   display: flex;
   justify-content: center;
@@ -382,22 +375,13 @@ h1 {
   margin: 0;
 }
 .temperature-summary {
-  text-align: left;
-}
-.temperature-value {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.detail-label {
-  color: #9da5b5;
-  font-size: 0.875rem;
-}
-.detail-value {
-  color: #e2e6ee;
-  font-size: 1rem;
-  font-weight: 500;
-  overflow-wrap: anywhere;
+  align-items: center;
+  gap: 6px;
+  color: #bcc3ce;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .detail-note {
   color: #9da5b5;
@@ -463,6 +447,14 @@ h1 {
   }
 }
 
+@media (max-width: 600px) {
+  .device-connection {
+    grid-template-columns: 10px auto;
+  }
+  .temperature-summary {
+    grid-column: 2;
+  }
+}
 @media (max-width: 400px) {
   .site-header {
     width: calc(100% - 40px);
@@ -480,9 +472,6 @@ h1 {
   }
   .control-caption {
     font-size: 0.8125rem;
-  }
-  .control-label {
-    font-size: 1.125rem;
   }
   .control-icon {
     margin-bottom: 10px;
