@@ -268,7 +268,13 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
       }
       lastOpenedAt={lastTriggeredAt}
       lastOpenedBy={lastTriggeredBy}
-      loadOpeningHistory={readOpenings}
+      showDetails={live.activeGate?.permissions.includes('details') === true}
+      onDetailsForbidden={live.hideDetails}
+      loadOpeningHistory={
+        live.activeGate?.permissions.includes('details')
+          ? readOpenings
+          : undefined
+      }
       historyLabel="Last triggered"
       feedbackOverride={
         signingOut

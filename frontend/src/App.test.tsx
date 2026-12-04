@@ -83,13 +83,13 @@ describe('gate controls', () => {
       );
       expectUnavailable();
       fireEvent.click(controls[1 - closingIndex]);
-      await advance(target * 7_500);
+      await advance(target * 13_000);
       expect(
         Number(
           screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
         ),
       ).toBeCloseTo(target / 2);
-      await advance(target * 7_500);
+      await advance(target * 13_000);
       expect(
         Number(
           screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
@@ -175,18 +175,18 @@ describe('gate controls', () => {
       expect(screen.getAllByText(/closes in 40s/i)).toHaveLength(1);
       await advance(39_900);
       expect(Number(leaf().getAttribute('data-position'))).toBeCloseTo(target);
-      await advance(100 + target * 7_500);
+      await advance(100 + target * 13_000);
       expect(Number(leaf().getAttribute('data-position'))).toBeCloseTo(
         target / 2,
       );
-      await advance(target * 7_500);
+      await advance(target * 13_000);
       expect(Number(leaf().getAttribute('data-position'))).toBe(0);
     },
   );
 
   it.each([
-    [0, 0, 2_600, 750, 0.05],
-    [1, 0, 1_000, 500, 1 / 30],
+    [0, 0, 2_600, 1_300, 0.05],
+    [1, 0, 1_500, 1_300, 0.05],
   ])(
     'closes interrupted opening %s when control %s is pressed',
     async (openingIndex, nextIndex, pauseAfter, closingHalf, halfPosition) => {
@@ -276,7 +276,7 @@ describe('gate controls', () => {
       await advance(duration);
       expectCloseAvailable();
       expect(stop).toHaveAttribute('aria-disabled', 'false');
-      await advance(40_000 + (index === 0 ? 15_000 : 3_300) - 100);
+      await advance(40_000 + (index === 0 ? 26_000 : 5_720) - 100);
       expectUnavailable();
       fireEvent.click(buttons()[1 - index]);
       expect(stop).toHaveAttribute('aria-disabled', 'false');
@@ -314,7 +314,7 @@ describe('gate controls', () => {
         /closing/i,
       );
       expectUnavailable();
-      await advance(Math.ceil(Number(position) * 15_000));
+      await advance(Math.ceil(Number(position) * 26_000));
       expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
         transform: 'translateX(0px)',
       });
@@ -336,13 +336,13 @@ describe('gate controls', () => {
         /closing/i,
       );
       expectUnavailable();
-      await advance(target * 7_500);
+      await advance(target * 13_000);
       expect(
         Number(
           screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
         ),
       ).toBeCloseTo(target / 2);
-      await advance(target * 7_500);
+      await advance(target * 13_000);
       expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
         transform: 'translateX(0px)',
       });

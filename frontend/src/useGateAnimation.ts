@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fullOpeningMs, fullTravelMs, partialOpeningFraction } from './demo';
+import {
+  demoDurationMs,
+  fullOpeningMs,
+  fullClosingMs,
+  partialOpeningFraction,
+} from './demo';
 
 type Action = 'start' | 'pedestrian';
 type Cycle = {
@@ -40,7 +45,7 @@ function frameAt(cycle: Cycle, now: number): GateFrame {
       phase: cycle.paused ? 'paused' : 'holding',
       seconds: Math.ceil((cycle.closingAt - now) / 1_000),
     };
-  const closingDuration = cycle.target * fullTravelMs;
+  const closingDuration = cycle.target * fullClosingMs;
   if (!closingDuration) return closed;
   const closing = (now - cycle.closingAt) / closingDuration;
   return {
@@ -51,7 +56,7 @@ function frameAt(cycle: Cycle, now: number): GateFrame {
 }
 
 export function useGateAnimation({
-  partialOpeningMs = partialOpeningFraction * fullTravelMs,
+  partialOpeningMs = demoDurationMs.pedestrian,
 }: { partialOpeningMs?: number } = {}) {
   const [cycle, setCycle] = useState<Cycle | null>(null);
   const [pausedAt, setPausedAt] = useState<number | null>(null);
@@ -73,7 +78,7 @@ export function useGateAnimation({
       const nextBoundary = [
         cycle.startedAt + cycle.duration,
         cycle.closingAt,
-        cycle.closingAt + cycle.target * fullTravelMs,
+        cycle.closingAt + cycle.target * fullClosingMs,
       ].find((boundary) => boundary > currentTime);
       if (nextBoundary !== undefined)
         timer = setTimeout(tick, Math.min(100, nextBoundary - currentTime));
@@ -156,7 +161,7 @@ export function useGateAnimation({
     canClose,
     action: frame.phase === 'opening' && cycle ? cycle.action : null,
     completed: !!cycle && frame.phase === 'closed',
-    endsAt: cycle ? cycle.closingAt + cycle.target * fullTravelMs : 0,
+    endsAt: cycle ? cycle.closingAt + cycle.target * fullClosingMs : 0,
     start,
     stop,
     pressStop,

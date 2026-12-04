@@ -5,6 +5,7 @@ import App from './App';
 const commandId = '11111111-1111-4111-8111-111111111111';
 const stopId = '22222222-2222-4222-8222-222222222222';
 let allowed = true;
+let detailsAllowed = true;
 let offline = false;
 let loseResponse = false;
 let terminal = 'acknowledged';
@@ -34,6 +35,7 @@ beforeEach(() => {
   posted.length = 0;
   commands.clear();
   allowed = true;
+  detailsAllowed = true;
   offline = false;
   loseResponse = false;
   terminal = 'acknowledged';
@@ -55,8 +57,12 @@ beforeEach(() => {
             id: 'main',
             device,
             simulated: device === 'mock',
-            permissions:
-              allowed && device === 'mock' ? ['read', 'control'] : ['read'],
+            permissions: [
+              ...(allowed && device === 'mock'
+                ? ['read', 'control']
+                : ['read']),
+              ...(detailsAllowed ? ['details'] : []),
+            ],
             capabilities: {
               fullOpening: device === 'mock',
               stop: device === 'mock',
@@ -78,8 +84,8 @@ beforeEach(() => {
               simulated: device === 'mock',
               online: true,
               firmware: '2.2.0',
-              temperature: 28,
-              wifiRssi: -50,
+              temperature: detailsAllowed ? 28 : null,
+              wifiRssi: detailsAllowed ? -50 : null,
               relayActive: false,
               gatePosition: 'unknown',
               observedAt: new Date().toISOString(),
@@ -164,6 +170,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it.each(['Full opening', 'Partial opening'])(
+  'allows %s and STOP without details permission',
+  async (name) => {
+    detailsAllowed = false;
+    render(<App mode="live" />);
+    await advance(1_000);
+    expect(
+      screen.queryByLabelText('Device temperature'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Last triggered')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name }));
+    await advance();
+    await advance(1_000);
+    expect(posted).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent(/acknowledged/i);
+    await advance(1_000);
+    fireEvent.click(stop());
+    await advance();
+    await advance(1_000);
+    expect(posted).toHaveLength(2);
+    expect(posted[1].path).toBe('/api/v1/gates/main/stop');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /STOP request acknowledged/i,
+    );
+    expect(screen.queryByLabelText('Last triggered')).not.toBeInTheDocument();
+  },
+);
+
 it('sends a single partial-opening request, shows its acknowledgement and keeps STOP available for the 9.5-second sequence', async () => {
   render(<App mode="live" />);
   await advance();
@@ -227,30 +261,34 @@ it('allows partial opening only with both permission and capability', async () =
   expect(posted).toHaveLength(0);
 });
 
-it('recovers a lost partial-opening response only by an explicit check with the same key', async () => {
-  loseResponse = true;
-  const view = render(<App mode="live" />);
-  await advance();
-  fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
-  await advance();
-  expect(screen.getByRole('status')).toHaveTextContent(
-    /partial opening outcome unknown/i,
-  );
-  view.unmount();
-  render(<App mode="live" />);
-  await advance(5_000);
-  expect(posted).toHaveLength(1);
-  expect(car()).toHaveAttribute('aria-disabled', 'true');
-  fireEvent.click(
-    screen.getByRole('button', { name: /check partial opening request/i }),
-  );
-  await advance();
-  expect(posted).toHaveLength(2);
-  expect(posted[1].options.body).toBe(posted[0].options.body);
-  expect(new Headers(posted[1].options.headers).get('Idempotency-Key')).toBe(
-    new Headers(posted[0].options.headers).get('Idempotency-Key'),
-  );
-});
+it.each([true, false])(
+  'recovers a lost partial-opening response with details permission %s only by explicit check',
+  async (details) => {
+    detailsAllowed = details;
+    loseResponse = true;
+    const view = render(<App mode="live" />);
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+    await advance();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /partial opening outcome unknown/i,
+    );
+    view.unmount();
+    render(<App mode="live" />);
+    await advance(5_000);
+    expect(posted).toHaveLength(1);
+    expect(car()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(
+      screen.getByRole('button', { name: /check partial opening request/i }),
+    );
+    await advance();
+    expect(posted).toHaveLength(2);
+    expect(posted[1].options.body).toBe(posted[0].options.body);
+    expect(new Headers(posted[1].options.headers).get('Idempotency-Key')).toBe(
+      new Headers(posted[0].options.headers).get('Idempotency-Key'),
+    );
+  },
+);
 
 it('refreshes discovery after a command reply names another source without replaying the command', async () => {
   const normalFetch = fetch;
@@ -399,13 +437,13 @@ it.each([
     controls.forEach((control) =>
       expect(control).toHaveAttribute('aria-disabled', 'true'),
     );
-    await advance(target * 7_500);
+    await advance(target * 13_000);
     expect(
       Number(
         screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
       ),
     ).toBeCloseTo(target / 2);
-    await advance(target * 7_500);
+    await advance(target * 13_000);
     expect(car()).toHaveAttribute('aria-disabled', 'false');
     await advance(40_000);
     expect(posted).toHaveLength(2);
@@ -708,7 +746,7 @@ it('tracks an expiring opening request and keeps partial opening disabled when u
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
     /closes in 40s/i,
   );
-  await advance(54_900);
+  await advance(65_900);
   expect(car()).toHaveAttribute('aria-disabled', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   fireEvent.click(car());
@@ -753,6 +791,7 @@ it('does not send commands without control permission or after status becomes st
   expect(posted).toHaveLength(0);
   view.unmount();
   allowed = true;
+  detailsAllowed = true;
   render(<App mode="live" />);
   await advance();
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
@@ -778,33 +817,37 @@ it('shows tracked busy rejections without retrying STOP', async () => {
   await advance(20_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   expect(car()).toHaveAttribute('aria-disabled', 'false');
-  await advance(55_000);
+  await advance(66_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
 });
 
-it('preserves a lost response across remount and only retries explicitly with the original key and body', async () => {
-  loseResponse = true;
-  const view = render(<App mode="live" />);
-  await advance();
-  fireEvent.click(car());
-  await advance();
-  expect(screen.getByRole('status')).toHaveTextContent(/unknown/i);
-  view.unmount();
-  render(<App mode="live" />);
-  await advance(5_000);
-  expect(posted).toHaveLength(1);
-  fireEvent.click(
-    screen.getByRole('button', { name: /check opening request/i }),
-  );
-  await advance();
-  expect(posted).toHaveLength(2);
-  expect(posted[1].options.body).toBe(posted[0].options.body);
-  expect(new Headers(posted[1].options.headers).get('Idempotency-Key')).toBe(
-    new Headers(posted[0].options.headers).get('Idempotency-Key'),
-  );
-  await advance(1_000);
-  expect(sessionStorage.length).toBe(0);
-});
+it.each([true, false])(
+  'preserves a lost response across remount with details permission %s and only retries explicitly',
+  async (details) => {
+    detailsAllowed = details;
+    loseResponse = true;
+    const view = render(<App mode="live" />);
+    await advance();
+    fireEvent.click(car());
+    await advance();
+    expect(screen.getByRole('status')).toHaveTextContent(/unknown/i);
+    view.unmount();
+    render(<App mode="live" />);
+    await advance(5_000);
+    expect(posted).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole('button', { name: /check opening request/i }),
+    );
+    await advance();
+    expect(posted).toHaveLength(2);
+    expect(posted[1].options.body).toBe(posted[0].options.body);
+    expect(new Headers(posted[1].options.headers).get('Idempotency-Key')).toBe(
+      new Headers(posted[0].options.headers).get('Idempotency-Key'),
+    );
+    await advance(1_000);
+    expect(sessionStorage.length).toBe(0);
+  },
+);
 
 it('pauses command polling while hidden and keeps unknown outcomes distinct from success', async () => {
   terminal = 'unknown';
@@ -861,7 +904,7 @@ it.each([3_000, 66_000])(
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
       /closing/i,
     );
-    await advance(Math.ceil(Number(position) * 15_000));
+    await advance(Math.ceil(Number(position) * 26_000));
     expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
       transform: 'translateX(0px)',
     });
@@ -885,13 +928,13 @@ it('uses the existing STOP request to close early during the open hold', async (
     /closing/i,
   );
   expect(car()).toHaveAttribute('aria-disabled', 'true');
-  await advance(7_500);
+  await advance(13_000);
   expect(
     Number(
       screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
     ),
   ).toBeCloseTo(0.5);
-  await advance(7_500);
+  await advance(13_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
@@ -914,7 +957,7 @@ it('restores the original hold when the early-close STOP request is rejected', a
   );
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(54_000);
+  await advance(65_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
     transform: 'translateX(0px)',
@@ -940,13 +983,13 @@ it('closes the paused gate when By car is pressed again and sends one deliberate
   );
   expect(car()).toHaveAttribute('aria-disabled', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(750);
+  await advance(1_300);
   expect(
     Number(
       screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
     ),
   ).toBeCloseTo(0.05);
-  await advance(750);
+  await advance(1_300);
   expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
     transform: 'translateX(0px)',
   });

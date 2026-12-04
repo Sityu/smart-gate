@@ -6,7 +6,7 @@ import { mockGate } from './test/gateFixtures';
 const session = {
   user: { id: 'user-1', name: null, email: 'owner@example.invalid' },
   gates: [{ id: 'mock', permissions: ['read'] }],
-  activeGate: { ...mockGate, permissions: ['read'] },
+  activeGate: { ...mockGate, permissions: ['read', 'details'] },
 };
 const telemetry = {
   id: 'mock',
@@ -24,7 +24,7 @@ const shellyGate = {
   ...mockGate,
   device: 'shelly',
   simulated: false,
-  permissions: ['read'],
+  permissions: ['read', 'details'],
   capabilities: { fullOpening: false, stop: false, partialOpening: false },
 };
 let statusCode = 200;
@@ -61,6 +61,13 @@ async function advance(ms = 0) {
 function renderLive() {
   return render(<App mode="live" />);
 }
+
+function expectDetailsHidden() {
+  expect(screen.queryByLabelText('Device temperature')).not.toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: /Wi-Fi/ })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Last triggered')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Recent openings')).not.toBeInTheDocument();
+}
 beforeEach(() => {
   vi.stubGlobal('location', { replace: vi.fn() });
   sessionStorage.clear();
@@ -77,6 +84,166 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+it.each([
+  ['mock', true],
+  ['mock', false],
+  ['shelly', true],
+  ['shelly', false],
+] as const)(
+  'hides %s details without permission even if status redaction is %s',
+  async (device, redacted) => {
+    sessionBody = {
+      ...session,
+      activeGate: {
+        ...mockGate,
+        device,
+        simulated: device === 'mock',
+        permissions: ['read', 'control'],
+      },
+    };
+    statusBody = {
+      ...telemetry,
+      id: device,
+      simulated: device === 'mock',
+      temperature: redacted ? null : 31.7,
+      wifiRssi: redacted ? null : -60,
+      lastTriggeredAt: redacted ? null : '2026-12-03T13:55:00Z',
+      lastTriggeredBy: redacted
+        ? null
+        : { name: 'Private opener', email: 'private@example.invalid' },
+    };
+    renderLive();
+    await advance();
+    expectDetailsHidden();
+    expect(screen.getByTestId('device-status')).toHaveTextContent(
+      'Device online',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Full opening' }),
+    ).toHaveAttribute('aria-disabled', 'false');
+    await advance(30_000);
+    expect(
+      requests.mock.calls.some(([path]) =>
+        /openings|history/.test(String(path)),
+      ),
+    ).toBe(false);
+  },
+);
+
+it('aborts pending history when details are revoked and ignores its late response', async () => {
+  let finishHistory!: (response: Response) => void;
+  let signal: AbortSignal | undefined;
+  requests.mockImplementation((path: string, options?: RequestInit) => {
+    if (path.endsWith('/openings')) {
+      signal = options?.signal ?? undefined;
+      return new Promise<Response>((resolve) => {
+        finishHistory = resolve;
+      });
+    }
+    return respond(path);
+  });
+  renderLive();
+  await advance();
+  fireEvent.click(
+    screen.getByLabelText('Last triggered').querySelector('summary')!,
+  );
+  await advance(1);
+  sessionBody = {
+    ...session,
+    activeGate: { ...mockGate, permissions: ['read', 'control'] },
+  };
+  await advance(30_000);
+  expect(signal?.aborted).toBe(true);
+  expectDetailsHidden();
+  await act(async () =>
+    finishHistory(
+      Response.json({
+        openings: [
+          {
+            id: 'secret',
+            at: '2026-12-03T13:55:00Z',
+            by: { name: 'Private opener', email: 'private@example.invalid' },
+          },
+        ],
+      }),
+    ),
+  );
+  expect(screen.queryByText(/Private opener/)).not.toBeInTheDocument();
+  sessionBody = { ...session, activeGate: mockGate };
+  statusBody = {
+    ...telemetry,
+    temperature: 29,
+    observedAt: new Date().toISOString(),
+  };
+  await advance(30_000);
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '29.0 °C',
+  );
+  expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
+});
+
+it('hides all details immediately after history returns 403 without disabling control', async () => {
+  sessionBody = { ...session, activeGate: mockGate };
+  requests.mockImplementation((path: string) =>
+    path.endsWith('/openings')
+      ? Promise.resolve(Response.json({ error: 'FORBIDDEN' }, { status: 403 }))
+      : respond(path),
+  );
+  renderLive();
+  await advance();
+  fireEvent.click(
+    screen.getByLabelText('Last triggered').querySelector('summary')!,
+  );
+  await advance(1);
+  expectDetailsHidden();
+  expect(screen.getByRole('button', { name: 'Full opening' })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
+  expect(location.replace).not.toHaveBeenCalled();
+});
+
+it.each([200, 503])(
+  'does not restore details from a status response (%s) started before history access was revoked',
+  async (status) => {
+    sessionBody = { ...session, activeGate: mockGate };
+    renderLive();
+    await advance();
+    let finishStatus!: (response: Response) => void;
+    requests.mockImplementation((path: string) => {
+      if (path.endsWith('/status'))
+        return new Promise<Response>((resolve) => {
+          finishStatus = resolve;
+        });
+      if (path.endsWith('/openings'))
+        return Promise.resolve(
+          Response.json({ error: 'FORBIDDEN' }, { status: 403 }),
+        );
+      return respond(path);
+    });
+    await advance(30_000);
+    fireEvent.click(
+      screen.getByLabelText('Last triggered').querySelector('summary')!,
+    );
+    await advance(1);
+    expectDetailsHidden();
+    await act(async () =>
+      finishStatus(
+        Response.json(
+          status === 200
+            ? { ...telemetry, observedAt: new Date().toISOString() }
+            : { error: 'DEVICE_OFFLINE' },
+          { status },
+        ),
+      ),
+    );
+    expectDetailsHidden();
+    expect(
+      screen.getByRole('button', { name: 'Full opening' }),
+    ).toHaveAttribute('aria-disabled', status === 200 ? 'false' : 'true');
+  },
+);
 
 it.each([false, true])(
   'refreshes discovery while visible when switching to Shelly (offline: %s)',
@@ -140,9 +307,7 @@ it('backs off persistent source mismatches and clears old source data', async ()
   await advance();
   statusBody = { ...telemetry, id: 'shelly', simulated: false };
   await advance(31_000);
-  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
-    'Unavailable',
-  );
+  expectDetailsHidden();
   expect(screen.getByRole('button', { name: /full opening/i })).toHaveAttribute(
     'aria-disabled',
     'true',
@@ -441,9 +606,7 @@ it('redirects to passkey sign-in without polling or sample identity when unautho
     screen.queryByRole('link', { name: /sign in with passkey/i }),
   ).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Signed-in user')).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
-    'Unavailable',
-  );
+  expectDetailsHidden();
   expect(requests).toHaveBeenCalledTimes(1);
   expect(location.replace).toHaveBeenCalledWith('/auth');
 });
@@ -493,9 +656,7 @@ it('refreshes no sooner than 30 seconds and stops after session expiry', async (
     screen.queryByRole('link', { name: /sign in with passkey/i }),
   ).not.toBeInTheDocument();
   expect(location.replace).toHaveBeenCalledWith('/auth');
-  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
-    'Unavailable',
-  );
+  expectDetailsHidden();
   await advance(120_000);
   expect(requests).toHaveBeenCalledTimes(4);
 });

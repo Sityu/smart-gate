@@ -110,6 +110,21 @@ origin, so local runtime tests use synthetic sessions. `npm run deploy` deploys
 both API and frontend assets. It preserves `/auth`, `/health`, `/api/*`, and
 `/devices/*` as Worker routes. No service worker or offline command queue is added.
 
+## Details access
+
+Live temperature, Wi-Fi signal, last-opening metadata and history require the
+`details` permission in `activeGate.permissions`. Missing permission hides these
+fields and prevents history/openings requests; online status and permitted gate
+commands remain available. Nullable temperature and Wi-Fi readings are accepted.
+The local demo continues to show its sample details.
+
+Revocation clears the history view and aborts pending history reads. A history
+403 hides all details immediately, including when an older status request is
+still in flight. A later successful discovery can restore access after a grant.
+Command feedback and recovery of the current user's own requests do not depend
+on details access. The backend enforces access; see the
+[details handoff](stable-api-handoff.md) for deployment and administrator steps.
+
 ## Deployment verification
 
 Deployed 2026-12-03 to `https://smart-gate.sandorfi-istvan.workers.dev`, version
@@ -181,7 +196,7 @@ commands build and serve the combined frontend and backend.
 - Both buttons work after the simulated status loads. These are browser timers,
   not device commands; they never claim physical motion. Full opening takes
   26 seconds and the 22% partial opening takes 3.3 seconds, followed by a
-  40-second hold. Full closing takes 15 seconds; partial closing scales with the distance. Repeated taps are
+  40-second hold. Full closing takes 26 seconds; partial closing scales with the distance. Repeated taps are
   ignored during movement, while keyboard focus stays on the pressed button.
   The car control closes immediately during the hold; both open normally again
   once the illustration closes.
@@ -236,7 +251,7 @@ visible. Icons replace the former On foot and By car headings.
 ## Code boundaries
 
 The sliding-gate illustration opens to 22% in 3.3 seconds or fully in 26 seconds,
-holds for 40 seconds, then slides closed (15 seconds for the full travel). STOP
+holds for 40 seconds, then slides closed (26 seconds for the full travel). STOP
 pauses movement for 40 seconds, or closes immediately when pressed during the completed-opening hold;
 the car control closes during the hold or from the paused position. Both controls open normally again
 once the illustration has closed. This is only an

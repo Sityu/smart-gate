@@ -4,7 +4,7 @@ export function WifiSignal({
   rssi,
   current,
 }: {
-  rssi?: number;
+  rssi?: number | null;
   current: boolean;
 }) {
   const hasReading = typeof rssi === 'number' && Number.isFinite(rssi);

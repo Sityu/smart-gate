@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, readSession, readStatus } from './api';
-import type { LastOpener, Session } from './api';
+import type { ActiveGate, LastOpener, Session } from './api';
 import type { GateObservation } from './demo';
 
 type LiveState = {
@@ -15,6 +15,15 @@ type LiveState = {
   lastTriggeredBy?: LastOpener;
 };
 
+function withoutDetails(gate: ActiveGate) {
+  return {
+    ...gate,
+    permissions: gate.permissions.filter(
+      (permission) => permission !== 'details',
+    ),
+  };
+}
+
 export function useLiveGate() {
   const [state, setState] = useState<LiveState>({
     observation: null,
@@ -24,6 +33,7 @@ export function useLiveGate() {
   });
   const [now, setNow] = useState(Date.now);
   const [discoveryRevision, setDiscoveryRevision] = useState(0);
+  const detailsRevision = useRef(0);
   const revalidate = useCallback(() => {
     setState((previous) => ({
       ...previous,
@@ -35,6 +45,25 @@ export function useLiveGate() {
       message: 'Checking device…',
     }));
     setDiscoveryRevision((revision) => revision + 1);
+  }, []);
+  const hideDetails = useCallback(() => {
+    detailsRevision.current++;
+    setState((previous) => ({
+      ...previous,
+      activeGate: previous.activeGate
+        ? withoutDetails(previous.activeGate)
+        : previous.activeGate,
+      lastTriggeredAt: undefined,
+      lastTriggeredBy: undefined,
+      observation: previous.observation && {
+        ...previous.observation,
+        telemetry: previous.observation.telemetry && {
+          ...previous.observation.telemetry,
+          temperature: null,
+          wifiRssi: null,
+        },
+      },
+    }));
   }, []);
 
   useEffect(() => {
@@ -61,6 +90,7 @@ export function useLiveGate() {
         return;
       }
       pending = true;
+      const requestDetailsRevision = detailsRevision.current;
       if (force) {
         session = undefined;
         setState((previous) => ({
@@ -78,24 +108,28 @@ export function useLiveGate() {
         const currentSession = await readSession(request.signal);
         if (disposed || controller !== request) return;
         session = currentSession;
-        const gate = session.activeGate;
+        const gate =
+          session.activeGate &&
+          requestDetailsRevision !== detailsRevision.current
+            ? withoutDetails(session.activeGate)
+            : session.activeGate;
         if (!gate?.permissions.includes('read'))
           throw new ApiError(403, 'FORBIDDEN');
         setState((previous) => {
           const sameIdentity =
             previous.user?.id === currentSession.user.id &&
             previous.activeGate?.device === gate.device;
+          const keepDetails =
+            sameIdentity &&
+            previous.activeGate?.permissions.includes('details') ===
+              gate.permissions.includes('details');
           return {
             ...previous,
             user: currentSession.user,
             activeGate: gate,
-            observation: sameIdentity ? previous.observation : null,
-            lastTriggeredAt: sameIdentity
-              ? previous.lastTriggeredAt
-              : undefined,
-            lastTriggeredBy: sameIdentity
-              ? previous.lastTriggeredBy
-              : undefined,
+            observation: keepDetails ? previous.observation : null,
+            lastTriggeredAt: keepDetails ? previous.lastTriggeredAt : undefined,
+            lastTriggeredBy: keepDetails ? previous.lastTriggeredBy : undefined,
             canControl:
               sameIdentity &&
               gate.permissions.includes('control') &&
@@ -105,22 +139,39 @@ export function useLiveGate() {
         });
         const status = await readStatus(request.signal, gate);
         if (disposed || controller !== request) return;
+        // A history 403 must also invalidate status reads already in flight.
+        const canViewDetails =
+          gate.permissions.includes('details') &&
+          requestDetailsRevision === detailsRevision.current;
+        const visibleStatus = canViewDetails
+          ? status
+          : {
+              ...status,
+              temperature: null,
+              wifiRssi: null,
+              lastTriggeredAt: null,
+              lastTriggeredBy: null,
+            };
         failures = 0;
         rediscoveredMismatch = false;
         setState({
           canControl: gate.permissions.includes('control'),
-          activeGate: gate,
+          activeGate: canViewDetails ? gate : withoutDetails(gate),
           user: session.user,
           refreshing: false,
           needsSignIn: false,
           observation: {
-            telemetry: status,
+            telemetry: visibleStatus,
             device: status.online ? 'online' : 'offline',
             service: 'available',
             issue: status.online ? undefined : 'offline',
           },
-          lastTriggeredAt: status.lastTriggeredAt ?? undefined,
-          lastTriggeredBy: status.lastTriggeredBy ?? undefined,
+          lastTriggeredAt: canViewDetails
+            ? (status.lastTriggeredAt ?? undefined)
+            : undefined,
+          lastTriggeredBy: canViewDetails
+            ? (status.lastTriggeredBy ?? undefined)
+            : undefined,
           message: status.online
             ? 'Device connected. View-only access.'
             : 'Device offline.',
@@ -154,7 +205,12 @@ export function useLiveGate() {
                   : 'Service unavailable. Retrying…';
         setState((previous) => ({
           user: unauthorized ? undefined : (session?.user ?? previous.user),
-          activeGate: unauthorized ? undefined : session?.activeGate,
+          activeGate: unauthorized
+            ? undefined
+            : session?.activeGate &&
+                requestDetailsRevision !== detailsRevision.current
+              ? withoutDetails(session.activeGate)
+              : session?.activeGate,
           needsSignIn: unauthorized,
           refreshing: retryDiscovery,
           message: retryDiscovery ? 'Checking device…' : message,
@@ -254,5 +310,5 @@ export function useLiveGate() {
 
   const observedAt = state.observation?.telemetry?.observedAt;
   const stale = !!observedAt && now - Date.parse(observedAt) >= 45_000;
-  return { ...state, stale, now, revalidate };
+  return { ...state, stale, now, revalidate, hideDetails };
 }

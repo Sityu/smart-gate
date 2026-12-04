@@ -17,11 +17,13 @@ export function OpeningTime({
   openedBy,
   entries,
   loadHistory,
+  onForbidden,
 }: {
   date?: Date;
   openedBy?: string;
   entries?: OpeningEntry[];
   loadHistory?: (signal: AbortSignal) => Promise<OpeningEntry[]>;
+  onForbidden?: () => void;
 }) {
   const [now, setNow] = useState(Date.now);
   const [open, setOpen] = useState(false);
@@ -49,6 +51,7 @@ export function OpeningTime({
         if (!active || controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401)
           location.replace('/auth');
+        if (error instanceof ApiError && error.status === 403) onForbidden?.();
         setResult({
           entries: [],
           error:
@@ -63,7 +66,7 @@ export function OpeningTime({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [open, loadHistory, attempt]);
+  }, [open, loadHistory, attempt, onForbidden]);
   useEffect(() => {
     function dismissOutside(event: PointerEvent) {
       const details = detailsRef.current;

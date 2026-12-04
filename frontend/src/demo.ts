@@ -17,8 +17,8 @@ export type GateTelemetry = {
   simulated: boolean;
   online: boolean;
   firmware: string;
-  temperature: number;
-  wifiRssi: number;
+  temperature: number | null;
+  wifiRssi: number | null;
   relayActive: boolean;
   gatePosition: 'unknown';
   observedAt: string;
@@ -33,12 +33,12 @@ export type GateObservation = {
 };
 
 export const staleAfterMs = 60_000;
-export const fullTravelMs = 15_000;
+export const fullClosingMs = 26_000;
 export const fullOpeningMs = 26_000;
 export const partialOpeningFraction = 0.22;
 export const demoDurationMs = {
   start: fullOpeningMs,
-  pedestrian: fullTravelMs * partialOpeningFraction,
+  pedestrian: 3_300,
 };
 
 function fixture(scenario: Scenario): GateObservation {

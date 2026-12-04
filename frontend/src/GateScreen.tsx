@@ -43,6 +43,8 @@ export function GateScreen({
   lastOpenedBy,
   openingHistory,
   loadOpeningHistory,
+  showDetails = true,
+  onDetailsForbidden,
   historyLabel = 'Last opened',
   feedbackOverride,
   feedbackTone,
@@ -59,6 +61,8 @@ export function GateScreen({
   lastOpenedBy?: UserDisplay;
   openingHistory?: OpeningEntry[];
   loadOpeningHistory?: (signal: AbortSignal) => Promise<OpeningEntry[]>;
+  showDetails?: boolean;
+  onDetailsForbidden?: () => void;
   historyLabel?: string;
   feedbackOverride?: string;
   feedbackTone?: FeedbackTone;
@@ -71,7 +75,7 @@ export function GateScreen({
 }) {
   const { observation, refreshing, stale, action } = gate;
   const observedAt = observation?.telemetry?.observedAt;
-  const temperature = observation?.telemetry?.temperature;
+  const temperature = observation?.telemetry?.temperature ?? undefined;
   const openedAt = lastOpenedAt ? new Date(lastOpenedAt) : undefined;
   const userLabel = user?.name?.trim() || user?.email?.trim();
   let connectionState = 'unknown';
@@ -147,52 +151,58 @@ export function GateScreen({
               'No observation yet'
             )}
           </span>
-          <div className="temperature-and-wifi">
-            <div
-              className="temperature-summary"
-              aria-label="Device temperature"
-              title="Device temperature"
-            >
-              <Thermometer size={18} aria-hidden="true" />
-              <span>
-                {temperature === undefined
-                  ? 'Unavailable'
-                  : `${temperature.toFixed(1)} °C`}
-              </span>
-              {temperature !== undefined && (stale || observation?.issue) && (
-                <span className="detail-note">Last known</span>
-              )}
-            </div>
-            <WifiSignal
-              rssi={observation?.telemetry?.wifiRssi}
-              current={
-                !refreshing &&
-                !stale &&
-                !observation?.issue &&
-                observation?.device === 'online'
-              }
-            />
-          </div>
-          <dl className="last-opened" aria-label={historyLabel}>
-            <dt title={historyLabel}>
-              <History size={18} aria-hidden="true" />
-              <span className="sr-only">{historyLabel}</span>
-            </dt>
-            <dd>
-              <OpeningTime
-                date={
-                  openedAt && !Number.isNaN(openedAt.getTime())
-                    ? openedAt
-                    : undefined
-                }
-                openedBy={
-                  lastOpenedBy?.name?.trim() || lastOpenedBy?.email?.trim()
-                }
-                entries={openingHistory}
-                loadHistory={loadOpeningHistory}
-              />
-            </dd>
-          </dl>
+          {showDetails && (
+            <>
+              <div className="temperature-and-wifi">
+                <div
+                  className="temperature-summary"
+                  aria-label="Device temperature"
+                  title="Device temperature"
+                >
+                  <Thermometer size={18} aria-hidden="true" />
+                  <span>
+                    {temperature === undefined
+                      ? 'Unavailable'
+                      : `${temperature.toFixed(1)} °C`}
+                  </span>
+                  {temperature !== undefined &&
+                    (stale || observation?.issue) && (
+                      <span className="detail-note">Last known</span>
+                    )}
+                </div>
+                <WifiSignal
+                  rssi={observation?.telemetry?.wifiRssi}
+                  current={
+                    !refreshing &&
+                    !stale &&
+                    !observation?.issue &&
+                    observation?.device === 'online'
+                  }
+                />
+              </div>
+              <dl className="last-opened" aria-label={historyLabel}>
+                <dt title={historyLabel}>
+                  <History size={18} aria-hidden="true" />
+                  <span className="sr-only">{historyLabel}</span>
+                </dt>
+                <dd>
+                  <OpeningTime
+                    date={
+                      openedAt && !Number.isNaN(openedAt.getTime())
+                        ? openedAt
+                        : undefined
+                    }
+                    openedBy={
+                      lastOpenedBy?.name?.trim() || lastOpenedBy?.email?.trim()
+                    }
+                    entries={openingHistory}
+                    loadHistory={loadOpeningHistory}
+                    onForbidden={onDetailsForbidden}
+                  />
+                </dd>
+              </dl>
+            </>
+          )}
         </section>
         {!signInRequired && userLabel && (
           <div className="account-summary" aria-label="Signed-in user">

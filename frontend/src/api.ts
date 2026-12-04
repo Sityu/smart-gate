@@ -227,10 +227,11 @@ export async function readStatus(
     !record(body) ||
     typeof body.online !== 'boolean' ||
     typeof body.firmware !== 'string' ||
-    typeof body.temperature !== 'number' ||
-    !Number.isFinite(body.temperature) ||
-    typeof body.wifiRssi !== 'number' ||
-    !Number.isFinite(body.wifiRssi) ||
+    (body.temperature !== null &&
+      (typeof body.temperature !== 'number' ||
+        !Number.isFinite(body.temperature))) ||
+    (body.wifiRssi !== null &&
+      (typeof body.wifiRssi !== 'number' || !Number.isFinite(body.wifiRssi))) ||
     typeof body.relayActive !== 'boolean' ||
     body.gatePosition !== 'unknown' ||
     !validDate(body.observedAt) ||
@@ -243,7 +244,16 @@ export async function readStatus(
           typeof body.lastTriggeredBy.name !== 'string')))
   )
     throw new ApiError(502, 'INVALID_RESPONSE');
-  return body as LiveStatus;
+  const status = body as LiveStatus;
+  return gate.permissions.includes('details')
+    ? status
+    : {
+        ...status,
+        temperature: null,
+        wifiRssi: null,
+        lastTriggeredAt: null,
+        lastTriggeredBy: null,
+      };
 }
 
 export async function readOpenings(
