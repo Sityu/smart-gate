@@ -168,14 +168,28 @@ it('sends one expiring opening request, tracks its ACK, and leaves partial openi
   );
   expect(car()).toHaveAttribute('aria-busy', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(11_000);
-  expect(car()).toHaveAttribute('aria-disabled', 'false');
-  expect(stop()).toHaveAttribute('aria-disabled', 'true');
-  fireEvent.click(stop());
+  await advance(14_000);
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  fireEvent.click(car());
   expect(posted).toHaveLength(1);
   expect(screen.getByRole('status')).not.toHaveTextContent(
     /gate opened|gate stopped/i,
   );
+  expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+    /closes in 20s/i,
+  );
+  await advance(34_900);
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  fireEvent.click(car());
+  await advance(100);
+  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(stop()).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
+    transform: 'translateX(0px)',
+  });
+  expect(posted).toHaveLength(1);
 });
 
 it('sends STOP during the opening animation and immediately releases the animation lock', async () => {
@@ -232,7 +246,10 @@ it('shows tracked busy rejections without retrying STOP', async () => {
   expect(screen.getByRole('status')).toHaveTextContent(/busy/i);
   expect(posted).toHaveLength(2);
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(6_000);
+  await advance(9_000);
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  await advance(35_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
 });
 
@@ -281,4 +298,130 @@ it('pauses command polling while hidden and keeps unknown outcomes distinct from
   expect(screen.getByRole('status')).toHaveTextContent(/unknown/i);
   expect(car()).toHaveAttribute('aria-busy', 'false');
   expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
+});
+
+it.each([3_000, 35_000])(
+  'pauses movement and sends STOP at %sms',
+  async (elapsed) => {
+    render(<App mode="live" />);
+    await advance();
+    fireEvent.click(car());
+    await advance();
+    await advance(elapsed);
+    fireEvent.click(car());
+    expect(posted).toHaveLength(1);
+    fireEvent.click(stop());
+    await advance();
+    expect(posted).toHaveLength(2);
+    expect(posted[1].path).toBe('/api/v1/gates/mock/stop');
+    expect(car()).toHaveAttribute('aria-disabled', 'false');
+    expect(stop()).toHaveAttribute('aria-disabled', 'true');
+    const position = screen
+      .getByTestId('sliding-gate-leaf')
+      .getAttribute('data-position');
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      /closes in 20s/i,
+    );
+    await advance(19_900);
+    expect(screen.getByTestId('sliding-gate-leaf')).toHaveAttribute(
+      'data-position',
+      position,
+    );
+    await advance(100);
+    expect(car()).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      /closing/i,
+    );
+    await advance(Number(position) * 15_000);
+    expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
+      transform: 'translateX(0px)',
+    });
+    expect(car()).toHaveAttribute('aria-disabled', 'false');
+
+    expect(posted).toHaveLength(2);
+  },
+);
+
+it('uses the existing STOP request to close early during the open hold', async () => {
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(car());
+  await advance();
+  await advance(16_000);
+  fireEvent.click(stop());
+  await advance();
+  expect(posted).toHaveLength(2);
+  expect(posted[1].path).toBe('/api/v1/gates/mock/stop');
+  expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+    /closing/i,
+  );
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  await advance(7_500);
+  expect(
+    Number(
+      screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
+    ),
+  ).toBeCloseTo(0.5);
+  await advance(7_500);
+  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(stop()).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
+    transform: 'translateX(0px)',
+  });
+  expect(posted).toHaveLength(2);
+});
+
+it('restores the original hold when the early-close STOP request is rejected', async () => {
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(car());
+  await advance();
+  await advance(16_000);
+  replyStatus = 409;
+  fireEvent.click(stop());
+  await advance();
+  expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+    /closes in 19s/i,
+  );
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  await advance(34_000);
+  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
+    transform: 'translateX(0px)',
+  });
+  expect(posted).toHaveLength(2);
+});
+
+it('closes the paused gate when By car is pressed again and sends one deliberate request', async () => {
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(car());
+  await advance();
+  await advance(1_000);
+  fireEvent.click(stop());
+  await advance();
+  await advance(1_000);
+  fireEvent.click(car());
+  await advance();
+  expect(posted).toHaveLength(3);
+  expect(posted[2].path).toBe('/api/v1/gates/mock/trigger');
+  expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+    /closing/i,
+  );
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  await advance(500);
+  expect(
+    Number(
+      screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
+    ),
+  ).toBeCloseTo(1 / 30);
+  await advance(500);
+  expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
+    transform: 'translateX(0px)',
+  });
+  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  await advance(20_000);
+  expect(posted).toHaveLength(3);
 });

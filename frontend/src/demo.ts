@@ -33,7 +33,12 @@ export type GateObservation = {
 };
 
 export const staleAfterMs = 60_000;
-export const demoDurationMs = { start: 12_000, pedestrian: 8_000 };
+export const fullTravelMs = 15_000;
+export const partialOpeningFraction = 0.22;
+export const demoDurationMs = {
+  start: fullTravelMs,
+  pedestrian: fullTravelMs * partialOpeningFraction,
+};
 
 function fixture(scenario: Scenario): GateObservation {
   const age = scenario === 'stale' ? 5 * 60_000 : 0;

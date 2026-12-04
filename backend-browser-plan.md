@@ -14,7 +14,8 @@ remains disabled.
 
 The backend implements invitation creation, passkey registration/authentication,
 server-side sessions, logout, revocation and authorized mock telemetry. The
-separate `/auth` page allows enrollment and read-only verification; the gate-control
+separate `/auth` page allows enrollment, sign-in and logout, with an automatic return
+to the gate app after successful enrollment or sign-in; the gate-control
 frontend now has a same-origin session/status adapter and static-asset hosting
 configuration. Production builds use that adapter; Vite development retains the
 fixture demo. Frontend deployment is tracked separately from the backend version below. On 2026-12-03, the owner
@@ -58,7 +59,8 @@ credentials or recipient addresses are included in repository-visible files.
    that invitation's assigned email. The link fragment is removed immediately
    from the visible URL and is never part of the HTTP request URL.
 5. Subsequent visits to `/auth` use **Sign in with passkey**. No email or password
-   entry is required. **Read mock status** performs one fresh, authenticated read.
+   entry is required. Successful enrollment or sign-in returns automatically to
+   the gate app, where mock status is displayed. `/auth` remains available for logout.
 6. `npm run auth:revoke -- --email recipient@example.invalid` blocks the account,
    its existing sessions and pending invitations. A browser session cannot
    administer invitations or revocations.
@@ -79,7 +81,7 @@ Cross-origin mutations are rejected; there is no CORS allowlist or token-paste U
 
 | Method | Path                            | Body / result                                                                 |
 | ------ | ------------------------------- | ----------------------------------------------------------------------------- |
-| GET    | `/auth`                         | Enrollment/sign-in and read-only verification page                            |
+| GET    | `/auth`                         | Enrollment, sign-in and logout page                                           |
 | POST   | `/api/v1/auth/register/options` | `{ "token": "private-invitation" }`; registration options and ceremony cookie |
 | POST   | `/api/v1/auth/register/verify`  | SimpleWebAuthn registration response; session cookie on success               |
 | POST   | `/api/v1/auth/login/options`    | `{}`; discoverable-passkey authentication options and ceremony cookie         |

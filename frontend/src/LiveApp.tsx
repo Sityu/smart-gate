@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GateScreen } from './GateScreen';
 import { useLiveGate } from './useLiveGate';
 import { useCommand } from './useCommand';
+import { signOut } from './api';
+import { useGateAnimation } from './useGateAnimation';
 import type { CommandResult } from './api';
 
 function commandMessage(command: CommandResult) {
@@ -29,9 +31,27 @@ function commandMessage(command: CommandResult) {
 }
 
 function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(false);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    try {
+      await signOut(controller.signal);
+      location.replace('/');
+    } catch {
+      setSignOutError(true);
+      setSigningOut(false);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
   const opening = useCommand(live.user?.id, 'full_open');
   const stop = useCommand(live.user?.id, 'stop');
-  const [animationEndsAt, setAnimationEndsAt] = useState<number | null>(null);
+  const animation = useGateAnimation();
   const [lastIntent, setLastIntent] = useState<'full_open' | 'stop' | null>(
     null,
   );
@@ -44,6 +64,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
   const authError = opening.entry?.authError ?? stop.entry?.authError;
   const observedAt = live.observation?.telemetry?.observedAt;
   const deviceReady =
+    !signingOut &&
     !!live.canControl &&
     !live.refreshing &&
     !live.stale &&
@@ -62,20 +83,20 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     (stop.entry.error ||
       (stop.entry.command &&
         ['rejected', 'expired', 'failed'].includes(stop.entry.command.state)));
-  const animated =
-    !!animationEndsAt &&
-    live.now < animationEndsAt &&
-    !openingFailed &&
-    (lastIntent !== 'stop' || !!stopFailed);
+  const { stop: pauseAnimation, resume: resumeAnimation } = animation;
+  useEffect(() => {
+    if (openingFailed) pauseAnimation();
+    else if (lastIntent === 'stop' && stopFailed) resumeAnimation();
+  }, [openingFailed, lastIntent, stopFailed, pauseAnimation, resumeAnimation]);
+  const animated = animation.action !== null && !openingFailed;
   const canOpen =
     deviceReady &&
-    !animated &&
+    !animation.active &&
     !opening.unresolved &&
     stop.entry?.phase !== 'uncertain';
-  const canStop = deviceReady && animated && !stop.unresolved;
-  const remainingSeconds = animationEndsAt
-    ? Math.max(0, Math.ceil((animationEndsAt - live.now) / 1_000))
-    : 0;
+  const canStop =
+    deviceReady && animation.active && !openingFailed && !stop.unresolved;
+  const remainingSeconds = animation.frame.seconds;
 
   function simulate(
     action: 'start' | 'pedestrian',
@@ -88,13 +109,14 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     )
       return;
     if (intent === 'stop') {
-      if (!canStop || !animationEndsAt || Date.now() >= animationEndsAt) return;
+      if (!canStop || Date.now() >= animation.endsAt) return;
+      animation.pressStop();
       setLastIntent('stop');
       stop.send();
     } else {
       if (!canOpen) return;
       setLastIntent('full_open');
-      setAnimationEndsAt(Date.now() + 12_000);
+      animation.start('start');
       opening.send();
     }
   }
@@ -143,6 +165,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
         refreshing: live.refreshing,
         stale: live.stale,
         action: animated ? 'start' : null,
+        animation: animation.frame,
         result: null,
         remainingSeconds,
         canSimulate: canOpen,
@@ -157,11 +180,23 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
       }
       lastOpenedAt={lastTriggeredAt}
       historyLabel="Last triggered"
-      feedbackOverride={feedback}
-      accountLink={
-        live.needsSignIn || authError === 401
-          ? 'Sign in with passkey'
-          : 'Account / sign out'
+      feedbackOverride={
+        signingOut
+          ? 'Signing out…'
+          : signOutError
+            ? 'Could not sign out. Please try again.'
+            : feedback
+      }
+      signInRequired={live.needsSignIn || authError === 401}
+      accountAction={
+        <button
+          className="account-link"
+          onClick={handleSignOut}
+          disabled={signingOut}
+          aria-busy={signingOut}
+        >
+          {signingOut ? 'Signing out…' : 'Sign out'}
+        </button>
       }
       recovery={
         <>

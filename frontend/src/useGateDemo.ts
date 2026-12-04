@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { demoDurationMs, readDemoStatus, staleAfterMs } from './demo';
+import { useEffect, useState } from 'react';
+import { readDemoStatus, staleAfterMs } from './demo';
 import type { GateObservation, Scenario } from './demo';
+import { useGateAnimation } from './useGateAnimation';
 
 type DemoAction = 'start' | 'pedestrian';
 
@@ -8,11 +9,7 @@ export function useGateDemo(scenario: Scenario) {
   const [observation, setObservation] = useState<GateObservation | null>(null);
   const [refreshing, setRefreshing] = useState(true);
   const [now, setNow] = useState(Date.now);
-  const [action, setAction] = useState<DemoAction | null>(null);
-  const [actionEndsAt, setActionEndsAt] = useState<number | null>(null);
-  const [result, setResult] = useState<'completed' | 'stopped' | null>(null);
-  const [coolingDown, setCoolingDown] = useState(false);
-  const actionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const animation = useGateAnimation();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -53,12 +50,6 @@ export function useGateDemo(scenario: Scenario) {
       clearInterval(clock);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [actionEndsAt]);
-
-  useEffect(() => {
-    return () => {
-      if (actionTimer.current) clearTimeout(actionTimer.current);
-    };
   }, []);
 
   const observedAt = observation?.telemetry?.observedAt;
@@ -69,22 +60,7 @@ export function useGateDemo(scenario: Scenario) {
     !!observation?.telemetry &&
     !observation.issue &&
     observation.device === 'online';
-  const canSimulate = deviceReady && !action && !coolingDown;
-
-  function finishDemo(outcome: 'completed' | 'stopped') {
-    if (actionTimer.current) clearTimeout(actionTimer.current);
-    actionTimer.current = null;
-    setAction(null);
-    setActionEndsAt(null);
-    setNow(Date.now());
-    setCoolingDown(outcome === 'completed');
-    setResult(outcome);
-    if (outcome === 'stopped') return;
-    actionTimer.current = setTimeout(() => {
-      actionTimer.current = null;
-      setCoolingDown(false);
-    }, 2_000);
-  }
+  const canSimulate = deviceReady && !animation.active;
 
   function simulate(nextAction: DemoAction, intent: 'open' | 'stop' = 'open') {
     if (
@@ -93,37 +69,30 @@ export function useGateDemo(scenario: Scenario) {
       Date.now() - Date.parse(observedAt) >= staleAfterMs
     )
       return;
-    // STOP uses the same START command; intent only changes the local demo.
     if (intent === 'stop') {
-      if (!action || !actionEndsAt || Date.now() >= actionEndsAt) return;
-      finishDemo('stopped');
+      if (!animation.active || Date.now() >= animation.endsAt) return;
+      animation.pressStop();
       return;
     }
-    // aria-disabled keeps keyboard focus stable; the handler enforces the lock.
-    if (!canSimulate || actionTimer.current) return;
-    const startedAt = Date.now();
-    setNow(startedAt);
-    setActionEndsAt(startedAt + demoDurationMs[nextAction]);
-    setAction(nextAction);
-    setResult(null);
-    actionTimer.current = setTimeout(
-      () => finishDemo('completed'),
-      demoDurationMs[nextAction],
-    );
+    if (!canSimulate) return;
+    animation.start(nextAction);
   }
 
   return {
     observation,
     refreshing,
     stale,
-    action,
-    remainingSeconds:
-      actionEndsAt === null
-        ? 0
-        : Math.max(0, Math.ceil((actionEndsAt - now) / 1_000)),
-    result,
+    action: animation.action,
+    animation: animation.frame,
+    remainingSeconds: animation.frame.seconds,
+    result:
+      animation.frame.phase === 'paused'
+        ? ('stopped' as const)
+        : animation.completed
+          ? ('completed' as const)
+          : null,
     canSimulate,
-    canStop: deviceReady && action !== null,
+    canStop: deviceReady && animation.active,
     simulate,
   };
 }

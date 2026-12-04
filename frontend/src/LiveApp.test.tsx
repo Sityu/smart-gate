@@ -109,11 +109,13 @@ it('uses the session and backend telemetry without enabling motion or inventing 
   expect(screen.getByRole('status')).toHaveTextContent(
     /mock.*controls unavailable/i,
   );
-  screen.getAllByRole('button').forEach((button) => {
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(button);
-    expect(button).toHaveAttribute('aria-busy', 'false');
-  });
+  screen
+    .getAllByRole('button', { name: /on foot|by car|stop/i })
+    .forEach((button) => {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-busy', 'false');
+    });
   expect(requests.mock.calls.map(([path]) => path)).toEqual([
     '/api/v1/me',
     '/api/v1/gates/mock/status',
@@ -124,6 +126,59 @@ it('uses the session and backend telemetry without enabling motion or inventing 
   );
 });
 
+it('signs out directly and reloads only after the session is revoked', async () => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { replace });
+  let finishLogout!: (response: Response) => void;
+  const fetchRequest = vi.fn((path: string) =>
+    path === '/api/v1/auth/logout'
+      ? new Promise<Response>((resolve) => {
+          finishLogout = resolve;
+        })
+      : requests(path),
+  );
+  vi.stubGlobal('fetch', fetchRequest);
+  renderLive();
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(fetchRequest).toHaveBeenCalledWith(
+    '/api/v1/auth/logout',
+    expect.objectContaining({
+      method: 'POST',
+      credentials: 'same-origin',
+      body: '{}',
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+  expect(screen.getByRole('button', { name: /signing out/i })).toBeDisabled();
+  expect(replace).not.toHaveBeenCalled();
+  finishLogout(Response.json({ authenticated: false }));
+  await advance();
+  expect(replace).toHaveBeenCalledExactlyOnceWith('/');
+});
+
+it('keeps the user signed in and offers retry when sign out fails', async () => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { replace });
+  vi.stubGlobal('fetch', (path: string) =>
+    path === '/api/v1/auth/logout'
+      ? Promise.resolve(
+          Response.json({ error: 'AUTH_UNAVAILABLE' }, { status: 503 }),
+        )
+      : requests(path),
+  );
+  renderLive();
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  await advance();
+  expect(screen.getByRole('status')).toHaveTextContent(/could not sign out/i);
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent(
+    'owner@example.invalid',
+  );
+  expect(replace).not.toHaveBeenCalled();
+});
+
 it('offers passkey sign-in without polling or sample identity when unauthorized', async () => {
   sessionCode = 401;
   sessionBody = { error: 'UNAUTHORIZED' };
@@ -132,9 +187,7 @@ it('offers passkey sign-in without polling or sample identity when unauthorized'
   expect(
     screen.getByRole('link', { name: /sign in with passkey/i }),
   ).toHaveAttribute('href', '/auth');
-  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent(
-    'Not signed in',
-  );
+  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent('Sign in');
   expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
     'Unavailable',
   );

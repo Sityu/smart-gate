@@ -9,8 +9,9 @@ keeps the local fixture demo for UI work.
 The production build is served at `/` by the existing Worker on the same HTTPS
 origin as `/auth` and `/api/v1/*`. It reads `/api/v1/me`, then
 `/api/v1/gates/mock/status` with the browser's HttpOnly session cookie. Use
-**Sign in with passkey**, complete sign-in on `/auth`, then **Open gate control**.
-The account link opens the same page for sign-out. No credentials enter frontend
+**Sign in with passkey** and complete sign-in on `/auth`; successful sign-in or
+passkey enrollment automatically returns to the gate-control app.
+The header's **Sign out** button revokes the session and reloads the app. No credentials enter frontend
 configuration or browser storage.
 
 The account name/email and temperature come from the backend. The backend still
@@ -26,15 +27,20 @@ Every deliberate action gets a UUID idempotency key and a 15-second dispatch
 expiry. The backend returns the terminal outcome in the original POST response,
 so normal commands need no result polling. A pending duplicate or restored command
 is queried once per second while visible, without overlapping reads.
-STOP is enabled only during the app's active opening
-animation, with fresh online status and control permission. It disables while
-idle, after the opening ends, or after STOP is submitted, without adding an
-opening cooldown. A rejected STOP restores the remaining opening progress so
+Both opening controls stay disabled throughout opening, the 20-second hold, and
+closing. STOP stays available during this cycle with fresh online status and
+control permission. While opening or closing, it pauses the illustration and
+releases the opening controls and starts a fresh 20-second countdown, then closes
+from the paused position. Pressing either opening control during that countdown closes immediately
+instead of opening further.
+Only after opening finishes,
+during the 20-second hold, it starts closing immediately; opening controls remain
+locked until closing finishes or is paused. A rejected STOP restores the previous timeline so
 it can be tried again explicitly. Backend busy/relay-active rejections are never
 queued or retried automatically. This UI state cannot detect motion started
 with a physical remote or from another phone.
 
-The 12-second animation is UI feedback, not measured motion. An ACK is displayed
+The gate animation is UI feedback, not measured motion. An ACK is displayed
 as **request acknowledged**, never as physically opened or stopped. Only an
 acknowledged full-opening request updates **Last triggered**; STOP does not.
 
@@ -128,20 +134,17 @@ commands build and serve the combined frontend and backend.
   independently. Blue highlights the active button and its progress. Reduced-motion preferences
   disable animations.
 - Both buttons work after the simulated status loads. These are browser timers,
-  not device commands; they never claim physical motion. The gate demo lasts
-  twelve seconds and the pedestrian demo lasts eight. Repeated taps are ignored during either demo and its
-  two-second cooldown, while keyboard focus stays on the pressed button.
-  While active, feedback shows **Partial opening** or **Full opening** with a
-  live countdown of the animation's remaining seconds.
-  After it finishes, feedback asks the user to wait during the cooldown, then
-  shows **Ready for another opening** when the opening buttons are available.
-- **STOP** is enabled only while either opening animation is active and the
-  device has a fresh online observation. It is disabled while idle and during
-  the completion cooldown. Pressing it ends the active animation, cancels its
-  pending completion, and immediately enables the opening controls.
-  It uses the same START action as Gate, with a separate display intent to stop
-  the animation. This preview never sends hardware commands or claims that the
-  real gate stopped.
+  not device commands; they never claim physical motion. Full opening takes
+  fifteen seconds and the 22% partial opening takes 3.3 seconds, followed by a
+  20-second hold and closing at the same sliding speed. Repeated taps are
+  ignored throughout the cycle, while keyboard focus stays on the pressed button.
+  The opening controls become available once the illustration closes.
+- **STOP** remains available throughout the cycle while the device has a fresh
+  online observation. During movement it pauses the illustration and immediately
+  enables the opening controls, with a new 20-second countdown before closing
+  from that position. After opening is complete, pressing STOP during
+  the 20-second hold starts closing immediately. This preview never sends hardware commands or
+  claims that the real gate stopped.
 - Developer scenarios are available through URLs, without extra screen controls:
   `/?scenario=loading`, `stale`, `offline`, `unauthorized`, `busy`, `timeout` or
   `failure` as the parameter value. Omit the parameter or use `fresh` for the
@@ -176,6 +179,14 @@ commands build and serve the combined frontend and backend.
 - There is no activity panel, history API or persistent cache.
 
 ## Code boundaries
+
+The sliding-gate illustration opens to 22% in 3.3 seconds or fully in 15 seconds,
+holds for 20 seconds, then slides closed over the same opening duration. STOP
+pauses movement for 20 seconds, or closes immediately when pressed during the completed-opening hold;
+either opening control closes from the paused position, and opens normally again
+once the illustration has closed. This is only an
+animation: it does not report physical position or send an automatic close request.
+Reduced-motion settings show static phase changes instead of sliding movement.
 
 - `src/demo.ts`: frontend telemetry types and abortable, local fixture adapter.
 - `src/useGateDemo.ts`: observation freshness, local demo timing, cancellation

@@ -52,6 +52,29 @@ p {
   color: #e2e6ee;
   overflow-wrap: anywhere;
 }
+.sign-in-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #6395ff;
+  border-radius: 12px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sign-in-button:hover {
+  background: #1d4ed8;
+}
+.sign-in-button:focus-visible {
+  outline: 2px solid #a9c8ff;
+  outline-offset: 4px;
+}
 .gate-controller {
   width: min(100% - 40px, 480px);
   margin: 0 auto;
@@ -107,6 +130,46 @@ h1 {
   align-items: stretch;
   gap: 16px;
   margin-top: 14px;
+}
+.sliding-gate {
+  margin: 8px 0 0;
+}
+.sliding-gate svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.sliding-gate figcaption {
+  min-height: 1.5em;
+  color: #8d96a7;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+.sliding-gate-leaf {
+  fill: #202c40;
+  stroke: #8db9ff;
+  stroke-width: 1.5;
+  transition: transform 100ms linear;
+}
+.gate-track {
+  stroke: #4a5261;
+}
+.gate-driveway {
+  stroke: #313844;
+  stroke-dasharray: 4 5;
+}
+.gate-fence {
+  fill: #1b1e25;
+  stroke: #414958;
+}
+.gate-fence-lines {
+  stroke: #343c49;
+}
+.gate-post {
+  fill: #596477;
+}
+.gate-lamp {
+  fill: #8db9ff;
 }
 .control-button {
   position: relative;
@@ -482,6 +545,9 @@ h1 {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .sliding-gate-leaf {
+    transform: translateX(var(--gate-resting-position)) !important;
+  }
   .pedestrian-button[aria-busy='true'] .footprints-idle {
     display: block;
   }
@@ -495,9 +561,19 @@ h1 {
   }
 }
 .account-link {
+  align-self: flex-end;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
   color: #8db9ff;
   font-size: 0.75rem;
+  text-decoration: underline;
   text-underline-offset: 3px;
+  cursor: pointer;
+}
+.account-link:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .recovery-button {

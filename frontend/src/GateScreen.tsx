@@ -1,6 +1,7 @@
-import { Square } from 'lucide-react';
+import { LogIn, Square } from 'lucide-react';
 import { CarIcon } from './CarIcon';
 import { FootprintsIcon } from './FootprintsIcon';
+import { SlidingGate } from './SlidingGate';
 import { demoDurationMs } from './demo';
 import type { useGateDemo } from './useGateDemo';
 import type { ReactNode } from 'react';
@@ -21,7 +22,8 @@ export function GateScreen({
   lastOpenedAt,
   historyLabel = 'Last opened',
   feedbackOverride,
-  accountLink,
+  accountAction,
+  signInRequired = false,
   canPedestrian,
   recovery,
 }: {
@@ -30,7 +32,8 @@ export function GateScreen({
   lastOpenedAt?: string;
   historyLabel?: string;
   feedbackOverride?: string;
-  accountLink?: string;
+  accountAction?: ReactNode;
+  signInRequired?: boolean;
   canPedestrian?: boolean;
   recovery?: ReactNode;
 }) {
@@ -38,8 +41,7 @@ export function GateScreen({
   const observedAt = observation?.telemetry?.observedAt;
   const temperature = observation?.telemetry?.temperature;
   const openedAt = lastOpenedAt ? new Date(lastOpenedAt) : undefined;
-  const userLabel =
-    user?.name?.trim() || user?.email?.trim() || 'Not signed in';
+  const userLabel = user?.name?.trim() || user?.email?.trim();
   let connectionState = 'unknown';
   let deviceStatus = 'Status unknown';
   if (refreshing) {
@@ -71,6 +73,11 @@ export function GateScreen({
     const opening = action === 'start' ? 'Full opening' : 'Partial opening';
     feedback = `${opening} · ${gate.remainingSeconds}s remaining`;
   }
+  if (gate.animation.phase === 'holding')
+    feedback = `Closes in ${gate.animation.seconds}s`;
+  if (gate.animation.phase === 'closing') feedback = 'Closing';
+  if (gate.animation.phase === 'paused' && gate.animation.seconds > 0)
+    feedback = `Paused · closes in ${gate.animation.seconds}s`;
   if (refreshing) feedback = 'Checking simulated status…';
   if (feedbackOverride !== undefined) feedback = feedbackOverride;
 
@@ -126,17 +133,26 @@ export function GateScreen({
           </dl>
         </section>
         <div className="account-summary" aria-label="Signed-in user">
-          <span className="detail-label">Account</span>
-          <span className="account-name">{userLabel}</span>
-          {accountLink && (
-            <a className="account-link" href="/auth">
-              {accountLink}
+          {signInRequired || !userLabel ? (
+            <a
+              className="sign-in-button"
+              href="/auth"
+              aria-label="Sign in with passkey"
+            >
+              <LogIn size={16} aria-hidden="true" />
+              <span>Sign in</span>
             </a>
+          ) : (
+            <>
+              <span className="account-name">{userLabel}</span>
+              {accountAction}
+            </>
           )}
         </div>
       </header>
       <main className="gate-controller">
         <h1>Gate control</h1>
+        <SlidingGate frame={gate.animation} />
 
         <div className="controls-grid">
           <button

@@ -109,6 +109,20 @@ export class ApiError extends Error {
     super(code);
   }
 }
+export async function signOut(signal: AbortSignal): Promise<void> {
+  const response = await fetch('/api/v1/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    signal,
+  });
+  const body: unknown = await response.json();
+  if (!response.ok || !record(body) || body.authenticated !== false)
+    throw new Error('Sign out failed');
+}
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

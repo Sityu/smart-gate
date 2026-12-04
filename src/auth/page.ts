@@ -1,8 +1,58 @@
 import client from '../../dist/auth-client.txt';
+import { authStyles } from './styles';
 export function authPage() {
   const nonce = crypto.randomUUID();
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>smartGate sign-in</title><style nonce="${nonce}">body{font:18px system-ui;max-width:40rem;margin:3rem auto;padding:1rem;background:#f5f7f6;color:#122d23}button{font:inherit;margin:.3rem;padding:.7rem;border-radius:.5rem;border:1px solid #879d91;background:white}pre{white-space:pre-wrap;overflow-wrap:anywhere}button:disabled{opacity:.5}</style><h1>smartGate</h1><p><a href="/">Open gate control</a></p><p>Invite-only passkey sign-in. Read-only simulated gate.</p><button id="enroll" hidden>Create passkey</button><button id="login">Sign in with passkey</button><button id="status">Read mock status</button><button id="logout">Sign out</button><pre id="result" role="status">Use your invitation to create a passkey, or sign in with an existing passkey.</pre><script nonce="${nonce}">${client}</script></html>`,
+    `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15171c">
+  <meta name="color-scheme" content="dark">
+  <title>smartGate · Sign in</title>
+  <style nonce="${nonce}">${authStyles}</style>
+</head>
+<body>
+  <div class="shell">
+    <a class="brand" href="/" aria-label="smartGate home">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 26V9l12-5 12 5v17M4 13h24M9 13v13m7-13v13m7-13v13M2 27h28"/></svg>
+      smartGate
+    </a>
+    <main>
+      <section class="card" aria-labelledby="heading">
+        <div class="passkey-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M8 24a16 16 0 0 1 32 0m-32 6v-2m32 2v-2M13 30v-6a11 11 0 0 1 22 0v7m-22 4v2m22-1v3M18 37V24a6 6 0 0 1 12 0v14M24 24v17M17 8a19 19 0 0 1 14 0"/>
+          </svg>
+        </div>
+        <h1 id="heading">Welcome back</h1>
+        <p id="intro" class="intro">Your gate is a touch away. Sign in with your passkey.</p>
+        <button id="enroll" class="button primary" hidden>
+          <span>Create passkey</span><span class="spinner" aria-hidden="true"></span>
+          <svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="login" class="button primary">
+          <span>Sign in with passkey</span><span class="spinner" aria-hidden="true"></span>
+          <svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+        </button>
+        <p id="result" class="feedback" role="status" aria-live="polite" aria-atomic="true">You'll return to your gate after signing in.</p>
+        <div class="privacy">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"/><path d="M6.5 8V5a3.5 3.5 0 0 1 7 0v3"/></svg>
+          Private, invite-only access
+        </div>
+      </section>
+      <details>
+        <summary>How do passkeys work?</summary>
+        <p>Use your face, fingerprint, or device PIN to sign in. No password to remember. Your device chooses the available sign-in method.</p>
+      </details>
+      <noscript><p class="feedback">Enable JavaScript to sign in with your passkey.</p></noscript>
+    </main>
+    <footer><a href="/">Back to gate</a><button id="logout" class="text-button">Sign out</button></footer>
+  </div>
+  <script nonce="${nonce}">${client}</script>
+</body>
+</html>`,
     {
       headers: {
         'Content-Type': 'text/html;charset=utf-8',
