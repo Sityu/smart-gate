@@ -60,9 +60,12 @@ cannot store the original request before dispatch, it does not send the command.
 
 Reads have a 10-second timeout, never overlap, normally refresh every 30
 seconds, pause while hidden, and back off failures to 60 then 120 seconds.
-Returning to the app (visibility or focus) or regaining a connection immediately
-rechecks both session and device, bypassing the polling delay. Duplicate resume
-events are coalesced and controls wait for that fresh read.
+Returning to the app (visibility, focus, or a cached back/forward navigation) or
+regaining a connection immediately rechecks both session and device, bypassing
+the polling delay. Leaving the app cancels unfinished status/session reads, and
+late responses cannot overwrite a newer check. Duplicate resume events are
+coalesced, but even a quick app switch requires a new check. Controls wait for
+that fresh read while the status indicator shows **Checking device…**.
 401/403 stop polling; sign-in requires navigating through `/auth`. Observations
 become stale after 45 seconds. Failed reads never keep the online dot green;
 retained temperatures are marked **Last known**. Unmounting aborts pending reads.

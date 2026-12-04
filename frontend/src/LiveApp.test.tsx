@@ -22,7 +22,7 @@ let statusCode = 200;
 let statusBody: unknown = telemetry;
 let sessionCode = 200;
 let sessionBody: unknown = session;
-const requests = vi.fn(async (path: string) =>
+const respond = async (path: string) =>
   Response.json(
     path === '/api/v1/gates/mock/openings'
       ? {
@@ -43,8 +43,8 @@ const requests = vi.fn(async (path: string) =>
     {
       status: path === '/api/v1/me' ? sessionCode : statusCode,
     },
-  ),
-);
+  );
+const requests = vi.fn(respond);
 
 async function advance(ms = 0) {
   await act(() => vi.advanceTimersByTimeAsync(ms));
@@ -60,7 +60,7 @@ beforeEach(() => {
   statusCode = sessionCode = 200;
   statusBody = { ...telemetry };
   sessionBody = session;
-  requests.mockClear();
+  requests.mockReset().mockImplementation(respond);
   vi.stubGlobal('fetch', requests);
 });
 afterEach(() => {
@@ -358,7 +358,163 @@ it('refreshes immediately on return, rechecks identity, and avoids duplicate rea
   visibility.mockReturnValue('visible');
   fireEvent(document, new Event('visibilitychange'));
   await advance(30_000);
-  expect(requests).toHaveBeenCalledTimes(5);
+  expect(requests).toHaveBeenCalledTimes(7);
+});
+
+it('rechecks after a quick app switch and blocks opening until fresh status arrives', async () => {
+  sessionBody = {
+    ...session,
+    gates: [{ id: 'mock', permissions: ['read', 'control'] }],
+  };
+  renderLive();
+  await advance();
+  const car = () => screen.getByRole('button', { name: /full opening/i });
+  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  fireEvent(window, new Event('focus'));
+  await advance();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  visibility.mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+
+  let finishStatus!: (response: Response) => void;
+  requests.mockImplementationOnce(async () => Response.json(sessionBody));
+  requests.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishStatus = resolve;
+      }),
+  );
+  visibility.mockReturnValue('visible');
+  fireEvent(document, new Event('visibilitychange'));
+  fireEvent(window, new Event('focus'));
+  await advance();
+  expect(screen.getByTestId('device-status')).toHaveTextContent(/checking/i);
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(car());
+  expect(requests).toHaveBeenCalledTimes(6);
+  expect(
+    requests.mock.calls.every(
+      ([path]) => path === '/api/v1/me' || path.endsWith('/status'),
+    ),
+  ).toBe(true);
+
+  await act(async () =>
+    finishStatus(Response.json({ ...telemetry, temperature: 29 })),
+  );
+  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '29.0 °C',
+  );
+});
+
+it('discards an unfinished pre-sleep read and ignores its late response', async () => {
+  const view = renderLive();
+  await advance();
+  let finishOldRead!: (response: Response) => void;
+  let oldSignal: AbortSignal | undefined;
+  const fetcher = vi.fn((path: string, options: RequestInit) => {
+    if (!oldSignal) {
+      oldSignal = options.signal ?? undefined;
+      return new Promise<Response>((resolve) => {
+        finishOldRead = resolve;
+      });
+    }
+    return requests(path);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  await advance(30_000);
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  expect(oldSignal?.aborted).toBe(true);
+  statusBody = {
+    ...telemetry,
+    temperature: 28,
+    observedAt: new Date().toISOString(),
+  };
+  visibility.mockReturnValue('visible');
+  fireEvent(document, new Event('visibilitychange'));
+  await advance();
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '28.0 °C',
+  );
+  await act(async () =>
+    finishOldRead(Response.json({ ...telemetry, temperature: 40 })),
+  );
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '28.0 °C',
+  );
+  await advance(30_000);
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  view.unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('rechecks a restored browser page and redirects if the session expired while away', async () => {
+  renderLive();
+  await advance();
+  sessionCode = 401;
+  sessionBody = { error: 'UNAUTHORIZED' };
+  fireEvent(window, new PageTransitionEvent('pagehide', { persisted: true }));
+  fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+  await advance();
+  expect(location.replace).toHaveBeenCalledWith('/auth');
+  expect(screen.queryByLabelText('Signed-in user')).not.toBeInTheDocument();
+  expect(requests).toHaveBeenCalledTimes(3);
+});
+
+it('recovers immediately when connectivity returns after a failed resume', async () => {
+  sessionBody = {
+    ...session,
+    gates: [{ id: 'mock', permissions: ['read', 'control'] }],
+  };
+  renderLive();
+  await advance();
+  statusCode = 503;
+  statusBody = { error: 'DEVICE_OFFLINE' };
+  fireEvent(window, new Event('focus'));
+  await advance();
+  expect(screen.getByRole('button', { name: /full opening/i })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  statusCode = 200;
+  statusBody = { ...telemetry, temperature: 27 };
+  fireEvent(window, new Event('online'));
+  await advance();
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '27.0 °C',
+  );
+  expect(screen.getByRole('button', { name: /full opening/i })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
+});
+
+it('shows checking feedback throughout a resume even when the previous reading is stale', async () => {
+  renderLive();
+  await advance();
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  await advance(60_000);
+  let finishSession!: (response: Response) => void;
+  requests.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishSession = resolve;
+      }),
+  );
+  visibility.mockReturnValue('visible');
+  fireEvent(document, new Event('visibilitychange'));
+  expect(screen.getByRole('status')).toHaveTextContent(/checking device/i);
+  statusBody = { ...telemetry, observedAt: new Date().toISOString() };
+  await act(async () => finishSession(Response.json(session)));
+  expect(screen.getByTestId('device-status')).toHaveTextContent(
+    'Device online',
+  );
 });
 
 it.each([

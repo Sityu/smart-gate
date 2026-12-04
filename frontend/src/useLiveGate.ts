@@ -27,6 +27,7 @@ export function useLiveGate() {
     let disposed = false;
     let stopped = false;
     let pending = false;
+    let suspended = false;
     let failures = 0;
     let nextReadAt = 0;
     let lastResumeAt = 0;
@@ -38,7 +39,7 @@ export function useLiveGate() {
     const pageVisible = () => document.visibilityState !== 'hidden';
 
     async function refresh(force = false) {
-      if (disposed || stopped || pending || !pageVisible()) return;
+      if (disposed || stopped || suspended || pending || !pageVisible()) return;
       clearTimeout(timer);
       if (!force && Date.now() < nextReadAt) {
         timer = setTimeout(refresh, nextReadAt - Date.now());
@@ -53,11 +54,14 @@ export function useLiveGate() {
           message: 'Checking device…',
         }));
       }
-      controller = new AbortController();
-      timeout = setTimeout(() => controller?.abort(), 10_000);
+      const request = new AbortController();
+      controller = request;
+      const requestTimeout = setTimeout(() => request.abort(), 10_000);
+      timeout = requestTimeout;
       try {
-        session ??= await readSession(controller.signal);
-        if (disposed) return;
+        const currentSession = session ?? (await readSession(request.signal));
+        if (disposed || controller !== request) return;
+        session = currentSession;
         if (
           !session.gates.some(
             (gate) => gate.id === 'mock' && gate.permissions.includes('read'),
@@ -69,8 +73,8 @@ export function useLiveGate() {
           user: session?.user,
           message: 'Checking device…',
         }));
-        const status = await readStatus(controller.signal);
-        if (disposed) return;
+        const status = await readStatus(request.signal);
+        if (disposed || controller !== request) return;
         failures = 0;
         setState({
           canControl: session.gates.some(
@@ -93,7 +97,7 @@ export function useLiveGate() {
             : 'Device offline.',
         });
       } catch (error) {
-        if (disposed) return;
+        if (disposed || controller !== request) return;
         failures++;
         const unauthorized = error instanceof ApiError && error.status === 401;
         const forbidden = error instanceof ApiError && error.status === 403;
@@ -139,36 +143,57 @@ export function useLiveGate() {
           },
         }));
       } finally {
-        clearTimeout(timeout);
-        pending = false;
-        if (!disposed && !stopped) {
-          const delay = failures
-            ? Math.min(120_000, 30_000 * 2 ** Math.min(failures, 2))
-            : 30_000;
-          nextReadAt = Date.now() + delay;
-          if (pageVisible()) timer = setTimeout(refresh, delay);
+        clearTimeout(requestTimeout);
+        if (controller === request) {
+          controller = undefined;
+          pending = false;
+          if (!disposed && !stopped && !suspended) {
+            const delay = failures
+              ? Math.min(120_000, 30_000 * 2 ** Math.min(failures, 2))
+              : 30_000;
+            nextReadAt = Date.now() + delay;
+            if (pageVisible()) timer = setTimeout(refresh, delay);
+          }
         }
       }
     }
+    function suspend() {
+      suspended = true;
+      clearTimeout(timer);
+      clearTimeout(timeout);
+      controller?.abort();
+      controller = undefined;
+      pending = false;
+      // Retain the last reading, but require a new check before another opening.
+      setState((previous) => ({ ...previous, canControl: false }));
+    }
     function visibilityChanged() {
       setNow(Date.now());
-      clearTimeout(timer);
       if (pageVisible()) resume();
+      else suspend();
     }
-    function resume() {
+    function resume(event?: Event) {
       if (!pageVisible() || stopped || disposed || pending) return;
-      if (Date.now() - lastResumeAt < 1_000) {
-        clearTimeout(timer);
-        timer = setTimeout(refresh, Math.max(0, nextReadAt - Date.now()));
+      if (
+        !suspended &&
+        event?.type !== 'online' &&
+        Date.now() - lastResumeAt < 1_000
+      )
         return;
-      }
+      suspended = false;
       lastResumeAt = Date.now();
+      setNow(Date.now());
       void refresh(true);
+    }
+    function pageShown(event: PageTransitionEvent) {
+      if (event.persisted) resume();
     }
     const clock = setInterval(() => setNow(Date.now()), 1_000);
     document.addEventListener('visibilitychange', visibilityChanged);
     window.addEventListener('focus', resume);
     window.addEventListener('online', resume);
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', pageShown);
     void refresh();
     return () => {
       disposed = true;
@@ -179,6 +204,8 @@ export function useLiveGate() {
       document.removeEventListener('visibilitychange', visibilityChanged);
       window.removeEventListener('focus', resume);
       window.removeEventListener('online', resume);
+      window.removeEventListener('pagehide', suspend);
+      window.removeEventListener('pageshow', pageShown);
     };
   }, []);
 

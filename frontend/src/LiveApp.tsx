@@ -137,7 +137,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
         ? 'Cannot save this request. Check browser storage and try again.'
         : 'Request rejected. Reload to check your access.';
   if (live.observation?.issue || live.refreshing) feedback = live.message;
-  if (live.stale && !live.observation?.issue)
+  if (live.stale && !live.refreshing && !live.observation?.issue)
     feedback = 'Device status is stale. Waiting for a fresh reading…';
   if (authError)
     feedback =
