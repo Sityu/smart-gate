@@ -76,8 +76,20 @@ After exporting the device, run on its local network:
 npm run device:connect
 ```
 
-Enter the admin password at the hidden prompt. This command targets the verified
-device at `192.168.1.207`. It creates or reuses a separate `SHELLY_DEVICE_TOKEN`
+Both local tools accept `--host` if the router assigns a different address:
+
+```bash
+npm run device:export -- --host http://192.168.1.208
+npm run device:connect -- --host http://192.168.1.208
+```
+
+Replace the example address with the Shelly's current address, including `http://`.
+Without `--host`, both tools retain the default `http://192.168.1.207`. Changing
+the host does not change the expected device identity; setup still verifies
+`shelly1g3-d885ac029654` before configuring it. The deployed app uses the Shelly's
+outbound WebSocket connection and does not depend on this local address.
+
+Enter the admin password at the hidden prompt. Setup creates or reuses a separate `SHELLY_DEVICE_TOKEN`
 in the existing ignored `.dev.vars` file, with private permissions. The password
 and credential are sent to curl through stdin, never command arguments. Run only
 on the trusted local network: local HTTP Digest authenticates the requests but
