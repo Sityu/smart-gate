@@ -94,6 +94,7 @@ export function createBrowserApi(env: Env) {
       mode && controlEnabled(env, mode) && user.canControlGate
         ? ['read', 'control']
         : ['read'];
+    if (user.canViewGateDetails) permissions.push('details');
     return c.json({
       user: { id: user.id, email: user.email, name: user.name },
       activeGate:
@@ -128,6 +129,7 @@ export function createBrowserApi(env: Env) {
     'admin/revoke',
     'admin/mock-control', // Legacy administration alias.
     'admin/gate-control',
+    'admin/gate-details',
   ];
   for (const action of paths) {
     const path = action.startsWith('admin/')
@@ -144,6 +146,9 @@ export function createBrowserApi(env: Env) {
       const ceremony = getCookie(c, ceremonyCookie) ?? '';
       let reply: AuthReply;
       switch (action) {
+        case 'admin/gate-details':
+          reply = await auth().setGateDetails(body.email, body.enabled);
+          break;
         case 'admin/gate-control':
         case 'admin/mock-control':
           reply = await auth().setGateControl(body.email, body.enabled);

@@ -320,8 +320,18 @@ it('rejects missing origins, non-JSON mutation bodies, and oversized proofs', as
   ).toBe(413);
 });
 
-it('returns fresh simulated telemetry to a passkey session without exposing developer credentials', async () => {
+it('returns fresh simulated telemetry to a permitted passkey session without exposing developer credentials', async () => {
   const { session } = await enroll();
+  expect(
+    (
+      await call(
+        '/api/v1/admin/gate-details',
+        { email, enabled: true },
+        undefined,
+        true,
+      )
+    ).status,
+  ).toBe(200);
   const response = await exports.default.fetch(
     'https://example.com/devices/mock/connect',
     { headers: { Upgrade: 'websocket' } },

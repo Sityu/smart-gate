@@ -42,6 +42,7 @@ export type CommandGateway = {
     email: string;
     canReadGate: boolean;
     canControlGate: boolean;
+    canViewGateDetails: boolean;
   } | null>;
   submit: (input: CommandInput) => Promise<CommandReply>;
   command: (id: string) => Promise<Command | null>;

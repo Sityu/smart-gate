@@ -40,6 +40,12 @@ export function createCommandApi(gateway: CommandGateway) {
         (c.req.method === 'POST' && !user.canControlGate)
       )
         return c.json({ error: 'FORBIDDEN' }, 403);
+      if (
+        c.req.method === 'GET' &&
+        /\/(history|openings)$/.test(c.req.path) &&
+        !user.canViewGateDetails
+      )
+        return c.json({ error: 'FORBIDDEN' }, 403);
       c.set('user', user);
       await next();
     });
@@ -48,7 +54,10 @@ export function createCommandApi(gateway: CommandGateway) {
     if (!uuid.test(c.req.param('id')))
       return c.json({ error: 'NOT_FOUND' }, 404);
     const command = await gateway.command(c.req.param('id'));
-    return command ? c.json({ command }) : c.json({ error: 'NOT_FOUND' }, 404);
+    const user = c.get('user');
+    return command && (user.canViewGateDetails || command.actor.id === user.id)
+      ? c.json({ command })
+      : c.json({ error: 'NOT_FOUND' }, 404);
   });
   for (const path of gatePaths) {
     app.get(`${path}/history`, async (c) =>

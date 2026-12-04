@@ -61,9 +61,13 @@ export function createGateApi(gateway: GateGateway) {
           const response = await gateway.readStatus();
           if (!response.ok) return response;
           const status = await response.json<Record<string, unknown>>();
-          const trigger = await gateway.lastTrigger?.();
+          const trigger = user.canViewGateDetails
+            ? await gateway.lastTrigger?.()
+            : null;
           return context.json({
             ...status,
+            temperature: user.canViewGateDetails ? status.temperature : null,
+            wifiRssi: user.canViewGateDetails ? status.wifiRssi : null,
             lastTriggeredAt: trigger?.at ?? null,
             lastTriggeredBy: trigger?.by ?? null,
           });

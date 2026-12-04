@@ -30,8 +30,7 @@ export function call(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
-export async function user(control = true) {
-  const email = 'reader@example.invalid';
+export async function user(control = true, email = 'reader@example.invalid') {
   const invited = await call(
     '/api/v1/admin/invites',
     undefined,

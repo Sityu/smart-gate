@@ -59,6 +59,19 @@ async function user(control = true, email = 'controller@example.invalid') {
     ).toBe(200);
   return { session, email };
 }
+async function grantDetails(email: string) {
+  expect(
+    (
+      await call(
+        '/api/v1/admin/gate-details',
+        { email, enabled: true },
+        undefined,
+        undefined,
+        true,
+      )
+    ).status,
+  ).toBe(200);
+}
 async function device(mode = 'ack') {
   const upgraded = await exports.default.fetch(
     'https://example.com/devices/mock/connect',
@@ -277,6 +290,7 @@ it('persists an attributed command, dispatches one fixed pulse, and returns it o
   await evictDurableObject(env.GATE_CONNECTION.getByName('mock'));
   expect((await submit(session, input, key)).status).toBe(200);
   expect(mock.pulses).toHaveLength(1);
+  await grantDetails(email);
   const history = await call('/api/v1/gates/mock/history', undefined, session);
   expect(await history.json()).toMatchObject({
     commands: [{ id: done.id, actor: { email } }],
@@ -606,6 +620,8 @@ it('rejects cross-origin, actor spoofing, raw RPC, missing keys and excessive ex
 it('pairs the last acknowledged opening with its opener, ignoring STOP and falling back to email', async () => {
   const first = await user(true, 'eva@example.invalid');
   const second = await user(true, 'other@example.invalid');
+  await grantDetails(first.email);
+  await grantDetails(second.email);
   await call('/api/v1/auth/profile', { name: 'Éva' }, first.session);
   await device();
   const opening = await submit(first.session);
@@ -644,6 +660,8 @@ it('returns the ten latest acknowledged openings while offline, excluding other 
   expect((await call(path)).status).toBe(401);
   const first = await user(false, 'eva@example.invalid');
   const second = await user(false, 'alex@example.invalid');
+  await grantDetails(first.email);
+  await grantDetails(second.email);
   await call('/api/v1/auth/profile', { name: 'Éva' }, first.session);
   expect(await (await call(path, undefined, first.session)).json()).toEqual({
     openings: [],

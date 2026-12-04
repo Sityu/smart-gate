@@ -5,6 +5,12 @@ import { call, user, device, online, deviceId } from '../helpers/shelly-cloud';
 
 it('reads the configured real identity through native RPC and preserves it over hibernation', async () => {
   const session = await user();
+  await call(
+    '/api/v1/admin/gate-details',
+    undefined,
+    { email: 'reader@example.invalid', enabled: true },
+    true,
+  );
   const connected = await device();
   await online(session);
   await evictDurableObject(env.GATE_CONNECTION.getByName('shelly'));
@@ -28,7 +34,7 @@ it('reads the configured real identity through native RPC and preserves it over 
       id: 'main',
       device: 'shelly',
       simulated: false,
-      permissions: ['read'],
+      permissions: ['read', 'details'],
     },
   });
 });
@@ -108,6 +114,12 @@ it('blocks all physical writes even for mock controllers and direct object calls
 
 it('keeps simulated history outside the real device journal', async () => {
   const session = await user();
+  await call(
+    '/api/v1/admin/gate-details',
+    undefined,
+    { email: 'reader@example.invalid', enabled: true },
+    true,
+  );
   const id = crypto.randomUUID();
   await runInDurableObject(
     env.GATE_CONNECTION.getByName('mock'),

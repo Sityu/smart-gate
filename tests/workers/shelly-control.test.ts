@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { evictDurableObject } from 'cloudflare:test';
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { expect, it } from 'vitest';
 import { call, user, device, online, deviceId } from '../helpers/shelly-cloud';
 
@@ -52,6 +52,12 @@ it.each(['full_open', 'stop'] as const)(
       command: { id: command.id, state: 'acknowledged' },
     });
     expect(peer.pulses).toHaveLength(1);
+    await call(
+      '/api/v1/admin/gate-details',
+      undefined,
+      { email: 'reader@example.invalid', enabled: true },
+      true,
+    );
     expect(
       await (await call('/api/v1/gates/main/status', session)).json(),
     ).toMatchObject({
@@ -177,4 +183,115 @@ it('records offline and expired real requests without later sending them', async
   });
   expect(response.status).toBe(410);
   expect(peer.pulses).toEqual([]);
+});
+
+it('hides details by default while retaining control and own command recovery', async () => {
+  const { session } = await connected();
+  const created = await call('/api/v1/gates/main/trigger', session, {
+    ...input(),
+    intent: 'full_open',
+  });
+  const { command } = await created.json<{ command: { id: string } }>();
+  expect(
+    await (await call('/api/v1/gates/main/status', session)).json(),
+  ).toMatchObject({
+    temperature: null,
+    wifiRssi: null,
+    lastTriggeredAt: null,
+    lastTriggeredBy: null,
+    online: true,
+  });
+  for (const route of ['history', 'openings'])
+    expect((await call('/api/v1/gates/main/' + route, session)).status).toBe(
+      403,
+    );
+  expect((await call('/api/v1/commands/' + command.id, session)).status).toBe(
+    200,
+  );
+});
+
+it('grants and revokes details independently of control and preserves the grant over restart', async () => {
+  const { session } = await connected();
+  const permission = { email: 'reader@example.invalid', enabled: true };
+  expect(
+    (await call('/api/v1/admin/gate-details', session, permission)).status,
+  ).toBe(401);
+  expect(
+    (await call('/api/v1/admin/gate-details', undefined, permission, true))
+      .status,
+  ).toBe(200);
+  await evictDurableObject(env.HOUSEHOLD_AUTH.getByName('home'));
+  expect(await (await call('/api/v1/me', session)).json()).toMatchObject({
+    activeGate: { permissions: ['read', 'control', 'details'] },
+  });
+  expect(
+    await (await call('/api/v1/gates/main/status', session)).json(),
+  ).toMatchObject({ temperature: 25, wifiRssi: -60 });
+  expect((await call('/api/v1/gates/main/history', session)).status).toBe(200);
+  await call(
+    '/api/v1/admin/gate-control',
+    undefined,
+    { ...permission, enabled: false },
+    true,
+  );
+  expect(await (await call('/api/v1/me', session)).json()).toMatchObject({
+    activeGate: { permissions: ['read', 'details'] },
+  });
+  await call(
+    '/api/v1/admin/gate-details',
+    undefined,
+    { ...permission, enabled: false },
+    true,
+  );
+  expect(
+    await (await call('/api/v1/gates/main/status', session)).json(),
+  ).toMatchObject({ temperature: null, wifiRssi: null });
+  expect((await call('/api/v1/gates/main/openings', session)).status).toBe(403);
+});
+
+it('prevents another user from bypassing history permission through command lookup', async () => {
+  const { session } = await connected();
+  const { command } = await (
+    await call('/api/v1/gates/main/stop', session, input())
+  ).json<{ command: { id: string } }>();
+  const guest = await user(false, 'guest@example.invalid');
+  const path = '/api/v1/commands/' + command.id;
+  expect((await call(path, guest)).status).toBe(404);
+  await call(
+    '/api/v1/admin/gate-details',
+    undefined,
+    { email: 'guest@example.invalid', enabled: true },
+    true,
+  );
+  expect((await call(path, guest)).status).toBe(200);
+  await call(
+    '/api/v1/admin/gate-details',
+    undefined,
+    { email: 'guest@example.invalid', enabled: false },
+    true,
+  );
+  expect((await call(path, guest)).status).toBe(404);
+});
+
+it('adds the details permission denied by default for existing sessions without changing control', async () => {
+  const session = await user();
+  const auth = env.HOUSEHOLD_AUTH.getByName('home');
+  await runInDurableObject(auth, (_instance, state) => {
+    if (
+      state.storage.sql
+        .exec<{ name: string }>('PRAGMA table_info(users)')
+        .toArray()
+        .some((c) => c.name === 'can_view_gate_details')
+    )
+      state.storage.sql.exec(
+        'ALTER TABLE users DROP COLUMN can_view_gate_details',
+      );
+  });
+  await evictDurableObject(auth);
+  expect(await (await call('/api/v1/me', session)).json()).toMatchObject({
+    activeGate: { permissions: ['read', 'control'] },
+  });
+  expect((await call('/api/v1/gates/main/history', session)).status).toBe(403);
+  await evictDurableObject(auth);
+  expect((await call('/api/v1/gates/main/history', session)).status).toBe(403);
 });

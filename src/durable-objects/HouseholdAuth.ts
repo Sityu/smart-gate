@@ -39,6 +39,7 @@ export type SessionUser = {
   name: string | null;
   canReadGate: boolean;
   canControlGate: boolean;
+  canViewGateDetails: boolean;
 };
 const failure = (status: number, error: string): AuthReply => ({
   status,
@@ -102,6 +103,15 @@ export class HouseholdAuth extends DurableObject<Env> {
     )
       this.sql.exec(
         'ALTER TABLE users ADD COLUMN can_control_gate INTEGER NOT NULL DEFAULT 0',
+      );
+    if (
+      !this.sql
+        .exec<{ name: string }>('PRAGMA table_info(users)')
+        .toArray()
+        .some((column) => column.name === 'can_view_gate_details')
+    )
+      this.sql.exec(
+        'ALTER TABLE users ADD COLUMN can_view_gate_details INTEGER NOT NULL DEFAULT 0',
       );
     if (
       !this.sql
@@ -188,6 +198,20 @@ export class HouseholdAuth extends DurableObject<Env> {
       .toArray();
     if (!changed.length) return failure(404, 'USER_NOT_FOUND');
     return { status: 200, body: { canControlGate: enabled } };
+  }
+  setGateDetails(value: unknown, enabled: unknown): AuthReply {
+    const email = emailAddress(value);
+    if (!email || typeof enabled !== 'boolean')
+      return failure(400, 'INVALID_REQUEST');
+    const changed = this.sql
+      .exec(
+        'UPDATE users SET can_view_gate_details=? WHERE email=? AND revoked=0 RETURNING id',
+        enabled ? 1 : 0,
+        email,
+      )
+      .toArray();
+    if (!changed.length) return failure(404, 'USER_NOT_FOUND');
+    return { status: 200, body: { canViewGateDetails: enabled } };
   }
   canControlGate(userId: string): boolean {
     const user = this.user(userId);
@@ -406,8 +430,9 @@ export class HouseholdAuth extends DurableObject<Env> {
         name: string | null;
         can_read_gate: number;
         can_control_gate: number;
+        can_view_gate_details: number;
       }>(
-        'SELECT id,email,name,can_read_gate,can_control_gate FROM users WHERE id=? AND revoked=0',
+        'SELECT id,email,name,can_read_gate,can_control_gate,can_view_gate_details FROM users WHERE id=? AND revoked=0',
         id,
       )
       .toArray()[0];
@@ -418,6 +443,7 @@ export class HouseholdAuth extends DurableObject<Env> {
           name: row.name,
           canReadGate: row.can_read_gate === 1,
           canControlGate: row.can_control_gate === 1,
+          canViewGateDetails: row.can_view_gate_details === 1,
         }
       : null;
   }

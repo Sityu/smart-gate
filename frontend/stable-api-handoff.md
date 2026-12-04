@@ -6,6 +6,50 @@
 > script bridge. Frontend assets and secrets were preserved. The owner subsequently confirmed that the deployed application works. Earlier read-only/not-deployed notes below are historical.
 > See [hardware acceptance](../device/hardware-acceptance.md).
 
+## Details permission — deployed 2026-12-04
+
+Backend version `2308e9c7-fd91-41de-b712-1e68a0722f3c` is deployed. The compatible
+UI from version `9bc3d41b-0b8d-4ad7-b6b9-839db319fda2` was preserved byte for byte.
+Release checks passed: 180 backend tests, 155 frontend tests, lint, formatting,
+typecheck and build. Live health and unauthenticated access checks passed.
+The admin API confirmed the details grant only for the owner; no gate commands
+were sent during release verification.
+
+One shared `details` permission controls history, temperature, Wi-Fi signal and
+last-opening metadata. It is independent of `control` and applies identically to
+mock and Shelly. Existing and newly enrolled users default to denied. The owner
+requested that only his account receive the initial grant; do not grant it to
+other existing users or automatically on invitation/enrollment.
+
+- `/api/v1/me`: `activeGate.permissions` contains `details` only when granted.
+- Status remains available with `read`; without `details`, `temperature`,
+  `wifiRssi`, `lastTriggeredAt` and `lastTriggeredBy` are all `null`.
+- `/api/v1/gates/main/history` and `/openings` require `details` (403 otherwise).
+  The active device aliases enforce the same rule.
+- `/api/v1/commands/:id` remains available for the user's own commands so control
+  acknowledgement/recovery still works. Other users' commands return 404 unless
+  the caller has `details`.
+- Grant/revoke takes effect on subsequent requests with existing sessions.
+- The mock-only developer reader credential remains a trusted diagnostic tool;
+  it must never be supplied to the browser. Physical status rejects it.
+
+The deployed UI implements this contract: accept nullable temperature/Wi-Fi values;
+hide telemetry, last-opening metadata and history without `details`; do not fetch
+history/openings without that permission. Keep gate actions and own-command
+recovery independent of this permission. Handle 403 after a grant is revoked.
+Do not infer authorization from a missing timestamp or an online device.
+
+For future administration, use the private local admin tool (substitute the
+intended address; the owner grant for this rollout has already been applied):
+
+```sh
+npm run auth:invite -- --email OWNER_EMAIL --gate-details grant
+```
+
+This mode only updates permission; it does not create an invitation or send mail.
+Use `--gate-details revoke` to remove it. Only the owner's grant is authorized for
+this rollout. That production grant has been applied; all other users default to denied.
+
 ## Partial opening update — 2026-12-04 (not deployed)
 
 The localhost HTTP approach was rejected by the physical device with HTTP 401;

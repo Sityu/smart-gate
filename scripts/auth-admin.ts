@@ -9,6 +9,7 @@ try {
       email: { type: 'string' },
       revoke: { type: 'boolean', default: false },
       'gate-control': { type: 'string' },
+      'gate-details': { type: 'string' },
       'mock-control': { type: 'string' }, // Legacy CLI alias.
     },
   });
@@ -24,6 +25,15 @@ try {
     throw new Error(
       'Use --gate-control grant or --gate-control revoke separately from --revoke',
     );
+  const details = values['gate-details'];
+  if (
+    details !== undefined &&
+    (!['grant', 'revoke'].includes(details) ||
+      control !== undefined ||
+      values.revoke)
+  )
+    throw new Error('Use --gate-details grant|revoke separately');
+  const permission = details ?? control;
   const base = 'https://smart-gate.access-hub.workers.dev';
   const vars = parseEnv(
     await readFile(new URL('../.dev.vars', import.meta.url), 'utf8'),
@@ -31,7 +41,7 @@ try {
   if (!/^[a-f0-9]{64}$/.test(vars.AUTH_ADMIN_TOKEN ?? ''))
     throw new Error('Run auth:setup');
   const response = await fetch(
-    `${base}/api/v1/admin/${control ? 'gate-control' : values.revoke ? 'revoke' : 'invites'}`,
+    `${base}/api/v1/admin/${details ? 'gate-details' : control ? 'gate-control' : values.revoke ? 'revoke' : 'invites'}`,
     {
       method: 'POST',
       headers: {
@@ -40,16 +50,16 @@ try {
       },
       body: JSON.stringify({
         email: values.email,
-        ...(control ? { enabled: control === 'grant' } : {}),
+        ...(permission ? { enabled: permission === 'grant' } : {}),
       }),
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     },
   );
   if (!response.ok) throw new Error('Admin request failed');
-  if (control)
+  if (permission)
     console.log(
-      `Gate-control permission ${control === 'grant' ? 'granted' : 'revoked'}.`,
+      `Gate-${details ? 'details' : 'control'} permission ${permission === 'grant' ? 'granted' : 'revoked'}.`,
     );
   else if (values.revoke)
     console.log(
@@ -81,7 +91,7 @@ try {
   }
 } catch {
   console.error(
-    'Auth administration failed. Check --email, optional --gate-control grant|revoke, local auth setup, and the deployed backend. No credential values are logged.',
+    'Auth administration failed. Check --email, optional --gate-control or --gate-details grant|revoke, local auth setup, and the deployed backend. No credential values are logged.',
   );
   process.exitCode = 1;
 }
