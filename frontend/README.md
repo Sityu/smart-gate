@@ -8,7 +8,9 @@ keeps the local fixture demo for UI work.
 
 The production build is served at `/` by the existing Worker on the same HTTPS
 origin as `/auth` and `/api/v1/*`. It reads `/api/v1/me`, then
-`/api/v1/gates/mock/status` with the browser's HttpOnly session cookie. Use
+`/api/v1/gates/main/status` with the browser's HttpOnly session cookie.
+The session's `activeGate` supplies device identity, permissions and capabilities;
+status and command replies must match that device and its `simulated` flag. Use
 **Sign in with passkey** and complete sign-in on `/auth`; successful sign-in or
 passkey enrollment returns to the gate-control app. Registration accepts an optional
 display name. Existing users without a name are offered **Save and continue** or
@@ -20,15 +22,21 @@ Unauthenticated or expired sessions automatically redirect to `/auth`; network
 errors and denied gate permissions stay on the gate screen. The gate header has
 no sign-in button; sign-in is handled on `/auth`.
 
-The account name/email and temperature come from the backend. The backend still
-serves a mock device, identified in the connected status message. **Last triggered**
+The account name/email and temperature come from the backend. Device discovery selects the currently configured source; Shelly mode is read-only. **Last triggered**
 uses `lastTriggeredAt` (or an acknowledged full-opening command timestamp), with
 **Unknown** when absent. It never substitutes demo identity, temperature or history.
-Users with `read` and `control` permission can send **By car** and **STOP** to the
-mock device. Readers retain disabled controls. **On foot** stays disabled because
-the backend deliberately rejects partial opening until cancellation is verified.
+Each control requires `read` and `control` permission plus its advertised capability.
+The mock supports full opening, **On foot** partial opening and **STOP**; readers
+and real Shelly mode retain disabled controls.
 
-Full opening posts to `/api/v1/gates/mock/trigger`; STOP uses `/api/v1/gates/mock/stop`.
+Full opening posts to `/api/v1/gates/main/trigger`, on-foot opening to
+`/api/v1/gates/main/pedestrian`, and STOP to `/api/v1/gates/main/stop`.
+Partial opening sends only `expiresAt`; its live illustration takes eight seconds
+to reflect the simulator's pulse sequence. Acknowledgement confirms acceptance of
+that sequence, not physical gate movement. STOP interrupts it through the existing
+STOP endpoint. After a successful pause, either opening button sends a single
+full-opening pulse to close, rather than starting another partial sequence.
+The standalone demo keeps its existing 3.3-second partial illustration.
 Every deliberate action gets a UUID idempotency key and a 15-second dispatch
 expiry. The backend returns the terminal outcome in the original POST response,
 so normal commands need no result polling. A pending duplicate or restored command
@@ -53,7 +61,9 @@ acknowledged full-opening request updates **Last triggered**; STOP does not.
 Pending request metadata (user ID, key, original body and known command result)
 is kept in tab-scoped sessionStorage until a terminal result. It contains no
 session cookie or credential. A page reload resumes GET lookups when the command
-ID is known. A lost POST response shows **Check opening request** or **Check STOP
+ID is known. Stored requests are tied to the user and source device. Discovery
+changes cancel in-flight lookups and reset the illustration; saved requests for
+another device are never replayed. Legacy requests without a source are mock-only. A lost POST response shows **Check opening request** or **Check STOP
 request**; this explicit action reuses the original key and unchanged expiry/body.
 There is no automatic POST replay, offline queue, or new-key retry. If the browser
 cannot store the original request before dispatch, it does not send the command.

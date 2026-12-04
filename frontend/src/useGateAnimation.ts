@@ -44,7 +44,9 @@ function frameAt(cycle: Cycle, now: number): GateFrame {
   };
 }
 
-export function useGateAnimation() {
+export function useGateAnimation({
+  partialOpeningMs = partialOpeningFraction * fullTravelMs,
+}: { partialOpeningMs?: number } = {}) {
   const [cycle, setCycle] = useState<Cycle | null>(null);
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now);
@@ -81,7 +83,11 @@ export function useGateAnimation() {
     const startedAt = Date.now();
     const current = cycle ? frameAt(cycle, pausedAt ?? startedAt) : closed;
     const target = action === 'start' ? 1 : partialOpeningFraction;
-    const duration = Math.abs(target - current.position) * fullTravelMs;
+    const travelMs =
+      action === 'pedestrian'
+        ? partialOpeningMs / partialOpeningFraction
+        : fullTravelMs;
+    const duration = Math.abs(target - current.position) * travelMs;
     if (cycle && current.phase === 'paused') {
       setCycle({ ...cycle, paused: false, closingAt: startedAt });
     } else {

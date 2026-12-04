@@ -14,7 +14,7 @@ export type Scenario = keyof typeof scenarios;
 // Matches the read-only mock telemetry, without importing Worker runtime types.
 export type GateTelemetry = {
   id: string;
-  simulated: true;
+  simulated: boolean;
   online: boolean;
   firmware: string;
   temperature: number;

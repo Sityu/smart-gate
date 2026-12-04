@@ -5,6 +5,7 @@ import type { GateObservation } from './demo';
 
 type LiveState = {
   canControl?: boolean;
+  activeGate?: Session['activeGate'];
   user?: Session['user'];
   observation: GateObservation | null;
   refreshing: boolean;
@@ -62,25 +63,35 @@ export function useLiveGate() {
         const currentSession = session ?? (await readSession(request.signal));
         if (disposed || controller !== request) return;
         session = currentSession;
-        if (
-          !session.gates.some(
-            (gate) => gate.id === 'mock' && gate.permissions.includes('read'),
-          )
-        )
+        const gate = session.activeGate;
+        if (!gate?.permissions.includes('read'))
           throw new ApiError(403, 'FORBIDDEN');
         setState((previous) => ({
           ...previous,
           user: session?.user,
+          activeGate: gate,
+          observation:
+            previous.activeGate?.device === gate.device
+              ? previous.observation
+              : null,
+          lastTriggeredAt:
+            previous.activeGate?.device === gate.device
+              ? previous.lastTriggeredAt
+              : undefined,
+          lastTriggeredBy:
+            previous.activeGate?.device === gate.device
+              ? previous.lastTriggeredBy
+              : undefined,
+          canControl:
+            previous.activeGate?.device === gate.device && previous.canControl,
           message: 'Checking device…',
         }));
-        const status = await readStatus(request.signal);
+        const status = await readStatus(request.signal, gate);
         if (disposed || controller !== request) return;
         failures = 0;
         setState({
-          canControl: session.gates.some(
-            (gate) =>
-              gate.id === 'mock' && gate.permissions.includes('control'),
-          ),
+          canControl: gate.permissions.includes('control'),
+          activeGate: gate,
           user: session.user,
           refreshing: false,
           needsSignIn: false,
@@ -93,7 +104,7 @@ export function useLiveGate() {
           lastTriggeredAt: status.lastTriggeredAt ?? undefined,
           lastTriggeredBy: status.lastTriggeredBy ?? undefined,
           message: status.online
-            ? 'Mock device connected. Controls unavailable.'
+            ? 'Device connected. View-only access.'
             : 'Device offline.',
         });
       } catch (error) {
@@ -119,6 +130,7 @@ export function useLiveGate() {
                   : 'Service unavailable. Retrying…';
         setState((previous) => ({
           user: unauthorized ? undefined : session?.user,
+          activeGate: unauthorized ? undefined : session?.activeGate,
           needsSignIn: unauthorized,
           refreshing: false,
           message,

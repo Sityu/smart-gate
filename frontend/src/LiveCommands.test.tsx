@@ -10,6 +10,8 @@ let loseResponse = false;
 let terminal = 'acknowledged';
 let replyStatus = 202;
 let postError = 0;
+let partialSupported = true;
+let device = 'mock';
 const posted: { path: string; options: RequestInit }[] = [];
 const commands = new Map<string, Record<string, unknown>>();
 
@@ -17,7 +19,9 @@ async function advance(ms = 0) {
   await act(() => vi.advanceTimersByTimeAsync(ms));
 }
 function car() {
-  return screen.getByRole('button', { name: /Full opening|Close gate/i });
+  return screen
+    .getAllByRole('button', { name: /Full opening|Close gate/i })
+    .at(-1)!;
 }
 function stop() {
   return screen.getByRole('button', { name: 'STOP' });
@@ -35,6 +39,8 @@ beforeEach(() => {
   terminal = 'acknowledged';
   replyStatus = 202;
   postError = 0;
+  partialSupported = true;
+  device = 'mock';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: string, options: RequestInit = {}) => {
@@ -44,6 +50,18 @@ beforeEach(() => {
             id: 'controller',
             name: 'Owner',
             email: 'owner@example.invalid',
+          },
+          activeGate: {
+            id: 'main',
+            device,
+            simulated: device === 'mock',
+            permissions:
+              allowed && device === 'mock' ? ['read', 'control'] : ['read'],
+            capabilities: {
+              fullOpening: device === 'mock',
+              stop: device === 'mock',
+              partialOpening: device === 'mock' && partialSupported,
+            },
           },
           gates: [
             {
@@ -56,8 +74,8 @@ beforeEach(() => {
         return offline
           ? Response.json({ error: 'DEVICE_OFFLINE' }, { status: 503 })
           : Response.json({
-              id: 'mock',
-              simulated: true,
+              id: device,
+              simulated: device === 'mock',
               online: true,
               firmware: '2.2.0',
               temperature: 28,
@@ -74,7 +92,11 @@ beforeEach(() => {
             { error: postError === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN' },
             { status: postError },
           );
-        const intent = path.endsWith('/stop') ? 'stop' : 'full_open';
+        const intent = path.endsWith('/stop')
+          ? 'stop'
+          : path.endsWith('/pedestrian')
+            ? 'pedestrian'
+            : 'full_open';
         const id = intent === 'stop' ? stopId : commandId;
         const body = JSON.parse(String(options.body));
         const command = {
@@ -140,6 +162,222 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('sends a single partial-opening request, shows its acknowledgement and keeps STOP available for the eight-second sequence', async () => {
+  render(<App mode="live" />);
+  await advance();
+  const foot = () => screen.getByRole('button', { name: /partial opening/i });
+  expect(foot()).toHaveAttribute('aria-disabled', 'false');
+  fireEvent.click(foot());
+  fireEvent.click(foot());
+  fireEvent.click(car());
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /sending partial opening/i,
+  );
+  expect(foot()).toHaveAttribute('aria-busy', 'true');
+  expect(car()).toHaveAttribute('aria-busy', 'false');
+  await advance();
+  expect(posted).toHaveLength(1);
+  expect(posted[0].path).toBe('/api/v1/gates/main/pedestrian');
+  expect(JSON.parse(String(posted[0].options.body))).toEqual({
+    expiresAt: '2026-12-03T14:00:15.000Z',
+  });
+  expect(new Headers(posted[0].options.headers).get('Idempotency-Key')).toMatch(
+    /^[a-f0-9-]{36}$/,
+  );
+  await advance(1_000);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /partial opening request acknowledged/i,
+  );
+  expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
+  await advance(3_000);
+  expect(
+    Number(
+      screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
+    ),
+  ).toBeCloseTo(0.11);
+  expect(foot()).toHaveAttribute('aria-disabled', 'true');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  fireEvent.click(stop());
+  await advance();
+  expect(posted).toHaveLength(2);
+  expect(posted[1].path).toBe('/api/v1/gates/main/stop');
+  expect(
+    Number(
+      screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
+    ),
+  ).toBeCloseTo(0.11);
+});
+
+it('allows partial opening only with both permission and capability', async () => {
+  partialSupported = false;
+  const view = render(<App mode="live" />);
+  await advance();
+  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(
+    screen.getByRole('button', { name: /partial opening/i }),
+  ).toHaveAttribute('aria-disabled', 'true');
+  view.unmount();
+  partialSupported = true;
+  allowed = false;
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+  expect(posted).toHaveLength(0);
+});
+
+it('recovers a lost partial-opening response only by an explicit check with the same key', async () => {
+  loseResponse = true;
+  const view = render(<App mode="live" />);
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+  await advance();
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /partial opening outcome unknown/i,
+  );
+  view.unmount();
+  render(<App mode="live" />);
+  await advance(5_000);
+  expect(posted).toHaveLength(1);
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(
+    screen.getByRole('button', { name: /check partial opening request/i }),
+  );
+  await advance();
+  expect(posted).toHaveLength(2);
+  expect(posted[1].options.body).toBe(posted[0].options.body);
+  expect(new Headers(posted[1].options.headers).get('Idempotency-Key')).toBe(
+    new Headers(posted[0].options.headers).get('Idempotency-Key'),
+  );
+});
+
+it('switches to read-only Shelly discovery without replaying an uncertain mock request', async () => {
+  loseResponse = true;
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+  await advance();
+  device = 'shelly';
+  fireEvent(window, new Event('focus'));
+  await advance(5_000);
+  expect(screen.getByTestId('device-status')).toHaveTextContent(/online/i);
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '28.0 °C',
+  );
+  for (const button of screen.getAllByRole('button', {
+    name: /partial opening|full opening|STOP/i,
+  }))
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+  expect(
+    screen.queryByRole('button', { name: /check partial opening/i }),
+  ).not.toBeInTheDocument();
+  expect(posted).toHaveLength(1);
+});
+
+it('disables resubmission when partial-opening capability is revoked after a lost response', async () => {
+  loseResponse = true;
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+  await advance();
+  partialSupported = false;
+  fireEvent(window, new Event('focus'));
+  await advance();
+  const check = screen.getByRole('button', {
+    name: /check partial opening request/i,
+  });
+  expect(check).toBeDisabled();
+  fireEvent.click(check);
+  expect(posted).toHaveLength(1);
+});
+
+it('uses a single full-opening pulse when the on-foot control closes a paused gate', async () => {
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+  await advance();
+  await advance(2_000);
+  fireEvent.click(stop());
+  await advance();
+  await advance(1_000);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Close gate' })[0]);
+  await advance();
+  expect(posted).toHaveLength(3);
+  expect(posted[2].path).toBe('/api/v1/gates/main/trigger');
+  expect(JSON.parse(String(posted[2].options.body)).intent).toBe('full_open');
+  expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+    /closing/i,
+  );
+});
+
+it.each(['failed', 'expired', 'unknown'])(
+  'shows a partial-opening %s outcome without inventing opening history',
+  async (outcome) => {
+    terminal = outcome;
+    render(<App mode="live" />);
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+    await advance();
+    await advance(1_000);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      new RegExp(`partial opening.*${outcome}`, 'i'),
+    );
+    expect(screen.getByLabelText('Last triggered')).toHaveTextContent(
+      'Unknown',
+    );
+    expect(stop()).toHaveAttribute('aria-disabled', 'true');
+    await advance(30_000);
+    expect(posted).toHaveLength(1);
+  },
+);
+
+it('aborts an in-flight mock request on a device switch and ignores its late acknowledgement', async () => {
+  render(<App mode="live" />);
+  await advance();
+  const normalFetch = fetch;
+  let finish!: (response: Response) => void;
+  let signal: AbortSignal | undefined;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((path: string, options: RequestInit = {}) => {
+      if (options.method === 'POST') {
+        signal = options.signal ?? undefined;
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      }
+      return normalFetch(path, options);
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
+  device = 'shelly';
+  fireEvent(window, new Event('focus'));
+  await advance();
+  expect(signal?.aborted).toBe(true);
+  await act(async () =>
+    finish(
+      Response.json({
+        command: {
+          id: commandId,
+          gateId: 'mock',
+          simulated: true,
+          physicalOutcome: 'unknown',
+          intent: 'pedestrian',
+          state: 'acknowledged',
+          reason: null,
+          acknowledgedAt: new Date().toISOString(),
+        },
+      }),
+    ),
+  );
+  expect(screen.getByRole('status')).not.toHaveTextContent(/acknowledged/i);
+  expect(screen.getByLabelText('Gate illustration')).not.toHaveTextContent(
+    /opening/i,
+  );
+  expect(
+    screen.getByRole('button', { name: /partial opening/i }),
+  ).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('keeps idle feedback empty and shows sending, waiting, then a short acknowledgement', async () => {
@@ -268,6 +506,7 @@ it('keeps opening blocked while an uncertain STOP request is being checked', asy
 });
 
 it('sends one expiring opening request, tracks its ACK, and leaves partial opening disabled', async () => {
+  partialSupported = false;
   render(<App mode="live" />);
   await advance();
   expect(car()).toHaveAttribute('aria-disabled', 'false');
@@ -281,7 +520,7 @@ it('sends one expiring opening request, tracks its ACK, and leaves partial openi
   fireEvent.click(car());
   await advance();
   expect(posted).toHaveLength(1);
-  expect(posted[0].path).toBe('/api/v1/gates/mock/trigger');
+  expect(posted[0].path).toBe('/api/v1/gates/main/trigger');
   expect(JSON.parse(String(posted[0].options.body))).toEqual({
     intent: 'full_open',
     expiresAt: '2026-12-03T14:00:15.000Z',
@@ -332,7 +571,7 @@ it('sends STOP during the opening animation and immediately releases the animati
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   fireEvent.click(stop());
   await advance();
-  expect(posted[1].path).toBe('/api/v1/gates/mock/stop');
+  expect(posted[1].path).toBe('/api/v1/gates/main/stop');
   expect(JSON.parse(String(posted[1].options.body))).toEqual({
     expiresAt: '2026-12-03T14:00:16.000Z',
   });
@@ -444,7 +683,7 @@ it.each([3_000, 35_000])(
     fireEvent.click(stop());
     await advance();
     expect(posted).toHaveLength(2);
-    expect(posted[1].path).toBe('/api/v1/gates/mock/stop');
+    expect(posted[1].path).toBe('/api/v1/gates/main/stop');
     expect(car()).toHaveAttribute('aria-disabled', 'false');
     expect(stop()).toHaveAttribute('aria-disabled', 'true');
     const position = screen
@@ -482,7 +721,7 @@ it('uses the existing STOP request to close early during the open hold', async (
   fireEvent.click(stop());
   await advance();
   expect(posted).toHaveLength(2);
-  expect(posted[1].path).toBe('/api/v1/gates/mock/stop');
+  expect(posted[1].path).toBe('/api/v1/gates/main/stop');
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
     /closing/i,
   );
@@ -536,7 +775,7 @@ it('closes the paused gate when By car is pressed again and sends one deliberate
   fireEvent.click(car());
   await advance();
   expect(posted).toHaveLength(3);
-  expect(posted[2].path).toBe('/api/v1/gates/mock/trigger');
+  expect(posted[2].path).toBe('/api/v1/gates/main/trigger');
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
     /closing/i,
   );

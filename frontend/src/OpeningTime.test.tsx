@@ -84,7 +84,7 @@ it('reads history with session credentials and rejects malformed entries', async
     const signal = new AbortController().signal;
     expect(await readOpenings(signal)).toEqual(entries);
     expect(fetcher).toHaveBeenCalledWith(
-      '/api/v1/gates/mock/openings',
+      '/api/v1/gates/main/openings',
       expect.objectContaining({
         credentials: 'same-origin',
         cache: 'no-store',

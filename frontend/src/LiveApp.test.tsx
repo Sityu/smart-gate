@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
+import { mockGate } from './test/gateFixtures';
 
 const session = {
   user: { id: 'user-1', name: null, email: 'owner@example.invalid' },
   gates: [{ id: 'mock', permissions: ['read'] }],
+  activeGate: { ...mockGate, permissions: ['read'] },
 };
 const telemetry = {
   id: 'mock',
@@ -24,7 +26,7 @@ let sessionCode = 200;
 let sessionBody: unknown = session;
 const respond = async (path: string) =>
   Response.json(
-    path === '/api/v1/gates/mock/openings'
+    path === '/api/v1/gates/main/openings'
       ? {
           openings: (statusBody as typeof telemetry).lastTriggeredAt
             ? [
@@ -125,9 +127,7 @@ it('uses the session and backend telemetry without enabling motion or inventing 
     'Device online',
   );
   expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
-  expect(screen.getByRole('status')).toHaveTextContent(
-    /mock.*controls unavailable/i,
-  );
+  expect(screen.getByRole('status')).toHaveTextContent(/view-only access/i);
   screen
     .getAllByRole('button', { name: /partial opening|full opening|stop/i })
     .forEach((button) => {
@@ -137,7 +137,7 @@ it('uses the session and backend telemetry without enabling motion or inventing 
     });
   expect(requests.mock.calls.map(([path]) => path)).toEqual([
     '/api/v1/me',
-    '/api/v1/gates/mock/status',
+    '/api/v1/gates/main/status',
   ]);
   expect(fetch).toHaveBeenCalledWith(
     '/api/v1/me',
@@ -217,7 +217,7 @@ it('redirects to passkey sign-in without polling or sample identity when unautho
 });
 
 it('does not request status without the mock read permission', async () => {
-  sessionBody = { ...session, gates: [] };
+  sessionBody = { ...session, gates: [], activeGate: null };
   renderLive();
   await advance(120_000);
   expect(screen.getByRole('status')).toHaveTextContent(/no access/i);
@@ -365,6 +365,7 @@ it('rechecks after a quick app switch and blocks opening until fresh status arri
   sessionBody = {
     ...session,
     gates: [{ id: 'mock', permissions: ['read', 'control'] }],
+    activeGate: mockGate,
   };
   renderLive();
   await advance();
@@ -468,6 +469,7 @@ it('recovers immediately when connectivity returns after a failed resume', async
   sessionBody = {
     ...session,
     gates: [{ id: 'mock', permissions: ['read', 'control'] }],
+    activeGate: mockGate,
   };
   renderLive();
   await advance();

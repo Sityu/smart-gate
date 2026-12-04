@@ -6,18 +6,25 @@ import { readOpenings, signOut } from './api';
 import { useGateAnimation } from './useGateAnimation';
 import type { FeedbackTone } from './GateScreen';
 
+const partialOpeningMs = 8_000;
+
 function commandFeedback(
   entry: NonNullable<ReturnType<typeof useCommand>['entry']>,
 ): { message: string; tone: FeedbackTone } {
-  const action = entry.request.intent === 'stop' ? 'STOP' : 'Opening';
+  const action =
+    entry.request.intent === 'stop'
+      ? 'STOP'
+      : entry.request.intent === 'pedestrian'
+        ? 'Partial opening'
+        : 'Opening';
   if (entry.phase === 'sending')
     return {
-      message: `Sending ${action === 'Opening' ? 'opening' : 'STOP'} request…`,
+      message: `Sending ${action === 'STOP' ? action : action.toLowerCase()} request…`,
       tone: 'pending',
     };
   if (entry.phase === 'checking')
     return {
-      message: `Checking ${action === 'Opening' ? 'opening' : 'STOP'} request…`,
+      message: `Checking ${action === 'STOP' ? action : action.toLowerCase()} request…`,
       tone: 'pending',
     };
   if (entry.phase === 'uncertain')
@@ -85,16 +92,25 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
       clearTimeout(timeout);
     }
   }
-  const opening = useCommand(live.user?.id, 'full_open');
-  const stop = useCommand(live.user?.id, 'stop');
-  const animation = useGateAnimation();
-  const [lastIntent, setLastIntent] = useState<'full_open' | 'stop' | null>(
-    null,
+  const fullOpening = useCommand(live.user?.id, 'full_open', live.activeGate);
+  const partialOpening = useCommand(
+    live.user?.id,
+    'pedestrian',
+    live.activeGate,
   );
+  const stop = useCommand(live.user?.id, 'stop', live.activeGate);
+  const animation = useGateAnimation({ partialOpeningMs });
+  const [lastOpening, setLastOpening] = useState<'full_open' | 'pedestrian'>(
+    () => (partialOpening.entry ? 'pedestrian' : 'full_open'),
+  );
+  const opening = lastOpening === 'pedestrian' ? partialOpening : fullOpening;
+  const [lastIntent, setLastIntent] = useState<
+    'full_open' | 'pedestrian' | 'stop' | null
+  >(null);
   const latest =
     lastIntent === 'stop'
       ? stop.entry
-      : lastIntent === 'full_open'
+      : lastIntent === 'full_open' || lastIntent === 'pedestrian'
         ? opening.entry
         : (stop.entry ?? opening.entry);
   const acknowledgedRequest =
@@ -107,7 +123,10 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     const timer = setTimeout(() => setDismissedAck(acknowledgedRequest), 4_000);
     return () => clearTimeout(timer);
   }, [acknowledgedRequest]);
-  const authError = opening.entry?.authError ?? stop.entry?.authError;
+  const authError =
+    fullOpening.entry?.authError ??
+    partialOpening.entry?.authError ??
+    stop.entry?.authError;
   useEffect(() => {
     if (live.needsSignIn || authError === 401) location.replace('/auth');
   }, [live.needsSignIn, authError]);
@@ -138,36 +157,46 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     else if (lastIntent === 'stop' && stopFailed) resumeAnimation();
   }, [openingFailed, lastIntent, stopFailed, pauseAnimation, resumeAnimation]);
   const animated = animation.action !== null && !openingFailed;
-  const canOpen =
+  const canStart =
     deviceReady &&
     !animation.active &&
-    !opening.unresolved &&
+    !fullOpening.unresolved &&
+    !partialOpening.unresolved &&
     stop.entry?.phase !== 'uncertain' &&
     stop.entry?.phase !== 'checking';
+  const closeNext =
+    animation.frame.phase === 'paused' && animation.frame.seconds > 0;
+  const canOpen = canStart && !!live.activeGate?.capabilities.fullOpening;
+  const canPartial =
+    canStart &&
+    !!live.activeGate?.capabilities.partialOpening &&
+    (!closeNext || live.activeGate.capabilities.fullOpening);
   const canStop =
-    deviceReady && animation.active && !openingFailed && !stop.unresolved;
+    deviceReady &&
+    !!live.activeGate?.capabilities.stop &&
+    animation.active &&
+    !openingFailed &&
+    !stop.unresolved;
   const remainingSeconds = animation.frame.seconds;
 
   function simulate(
     action: 'start' | 'pedestrian',
     intent: 'open' | 'stop' = 'open',
   ) {
-    if (
-      action === 'pedestrian' ||
-      !observedAt ||
-      Date.now() - Date.parse(observedAt) >= 45_000
-    )
-      return;
+    if (!observedAt || Date.now() - Date.parse(observedAt) >= 45_000) return;
     if (intent === 'stop') {
       if (!canStop || Date.now() >= animation.endsAt) return;
       animation.pressStop();
       setLastIntent('stop');
       stop.send();
     } else {
-      if (!canOpen) return;
-      setLastIntent('full_open');
-      animation.start('start');
-      opening.send();
+      if (action === 'pedestrian' ? !canPartial : !canOpen) return;
+      const partial = action === 'pedestrian' && !closeNext;
+      const commandIntent = partial ? 'pedestrian' : 'full_open';
+      setLastOpening(commandIntent);
+      setLastIntent(commandIntent);
+      animation.start(action);
+      (partial ? partialOpening : fullOpening).send();
     }
   }
   let feedback = live.canControl ? '' : live.message;
@@ -192,9 +221,9 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     feedbackTone = 'error';
   }
   const acknowledgedAt =
-    opening.entry?.command?.intent === 'full_open' &&
-    opening.entry.command.state === 'acknowledged'
-      ? opening.entry.command.acknowledgedAt
+    fullOpening.entry?.command?.intent === 'full_open' &&
+    fullOpening.entry.command.state === 'acknowledged'
+      ? fullOpening.entry.command.acknowledgedAt
       : undefined;
   const localOpeningIsLatest =
     acknowledgedAt &&
@@ -212,7 +241,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
         observation: live.observation,
         refreshing: live.refreshing,
         stale: live.stale,
-        action: animated ? 'start' : null,
+        action: animated ? animation.action : null,
         animation: animation.frame,
         result: null,
         remainingSeconds,
@@ -220,7 +249,11 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
         canStop,
         simulate,
       }}
-      canPedestrian={false}
+      canPedestrian={canPartial}
+      partialOpeningDurationMs={partialOpeningMs}
+      pedestrianSupported={
+        live.activeGate?.capabilities.partialOpening ?? false
+      }
       user={
         live.user
           ? { name: live.user.name ?? undefined, email: live.user.email }
@@ -253,15 +286,26 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
       }
       recovery={
         <>
-          {(opening.entry?.phase === 'uncertain' ||
-            opening.entry?.phase === 'checking') && (
+          {(fullOpening.entry?.phase === 'uncertain' ||
+            fullOpening.entry?.phase === 'checking') && (
             <button
               className="recovery-button"
-              onClick={opening.check}
-              disabled={opening.entry.phase === 'checking'}
-              aria-busy={opening.entry.phase === 'checking'}
+              onClick={fullOpening.check}
+              disabled={!fullOpening.canCheck}
+              aria-busy={fullOpening.entry.phase === 'checking'}
             >
               Check opening request
+            </button>
+          )}
+          {(partialOpening.entry?.phase === 'uncertain' ||
+            partialOpening.entry?.phase === 'checking') && (
+            <button
+              className="recovery-button"
+              onClick={partialOpening.check}
+              disabled={!partialOpening.canCheck}
+              aria-busy={partialOpening.entry.phase === 'checking'}
+            >
+              Check partial opening request
             </button>
           )}
           {(stop.entry?.phase === 'uncertain' ||
@@ -269,7 +313,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
             <button
               className="recovery-button"
               onClick={stop.check}
-              disabled={stop.entry.phase === 'checking'}
+              disabled={!stop.canCheck}
               aria-busy={stop.entry.phase === 'checking'}
             >
               Check STOP request
@@ -283,5 +327,10 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
 
 export default function LiveApp() {
   const live = useLiveGate();
-  return <ConnectedScreen key={live.user?.id ?? 'anonymous'} live={live} />;
+  return (
+    <ConnectedScreen
+      key={`${live.user?.id ?? 'anonymous'}:${live.activeGate?.device ?? 'none'}`}
+      live={live}
+    />
+  );
 }

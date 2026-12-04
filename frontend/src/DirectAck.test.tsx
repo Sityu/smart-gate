@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useCommand } from './useCommand';
+import { mockGate } from './test/gateFixtures';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -8,7 +9,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-it.each(['full_open', 'stop'] as const)(
+it.each(['full_open', 'stop', 'pedestrian'] as const)(
   'uses the %s result from the POST without scheduling a lookup',
   async (intent) => {
     vi.useFakeTimers();
@@ -28,7 +29,9 @@ it.each(['full_open', 'stop'] as const)(
       }),
     );
     vi.stubGlobal('fetch', fetch);
-    const { result } = renderHook(() => useCommand('controller', intent));
+    const { result } = renderHook(() =>
+      useCommand('controller', intent, mockGate),
+    );
     await act(async () => {
       result.current.send();
       await vi.advanceTimersByTimeAsync(0);
@@ -41,9 +44,7 @@ it.each(['full_open', 'stop'] as const)(
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(
-      intent === 'stop'
-        ? '/api/v1/gates/mock/stop'
-        : '/api/v1/gates/mock/trigger',
+      `/api/v1/gates/main/${intent === 'full_open' ? 'trigger' : intent}`,
       expect.objectContaining({ method: 'POST' }),
     );
   },

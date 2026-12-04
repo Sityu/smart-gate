@@ -3,6 +3,18 @@ import type { GateTelemetry } from './demo';
 export type Session = {
   user: { id: string; name: string | null; email: string };
   gates: { id: string; permissions: string[] }[];
+  activeGate: ActiveGate | null;
+};
+export type ActiveGate = {
+  id: 'main';
+  device: 'mock' | 'shelly';
+  simulated: boolean;
+  permissions: string[];
+  capabilities: {
+    fullOpening: boolean;
+    stop: boolean;
+    partialOpening: boolean;
+  };
 };
 export type LastOpener = { name: string | null; email: string };
 export type OpeningEntry = { id: string; at: string; by: LastOpener };
@@ -11,7 +23,7 @@ export type LiveStatus = GateTelemetry & {
   lastTriggeredBy?: LastOpener | null;
 };
 
-export type CommandIntent = 'full_open' | 'stop';
+export type CommandIntent = 'full_open' | 'stop' | 'pedestrian';
 export type CommandResult = {
   id: string;
   intent: CommandIntent;
@@ -28,6 +40,7 @@ export type CommandResult = {
 };
 export type CommandRequest = {
   userId: string;
+  device: ActiveGate['device'];
   key: string;
   intent: CommandIntent;
   expiresAt: string;
@@ -43,7 +56,7 @@ export async function requestCommand(
   const response = await fetch(
     id
       ? `/api/v1/commands/${encodeURIComponent(id)}`
-      : `/api/v1/gates/mock/${request.intent === 'stop' ? 'stop' : 'trigger'}`,
+      : `/api/v1/gates/main/${request.intent === 'full_open' ? 'trigger' : request.intent}`,
     {
       method: id ? 'GET' : 'POST',
       credentials: 'same-origin',
@@ -60,7 +73,7 @@ export async function requestCommand(
       body: id
         ? undefined
         : JSON.stringify(
-            request.intent === 'stop'
+            request.intent !== 'full_open'
               ? { expiresAt: request.expiresAt }
               : { intent: request.intent, expiresAt: request.expiresAt },
           ),
@@ -74,8 +87,8 @@ export async function requestCommand(
     typeof command.id === 'string' &&
     /^[a-f0-9-]{36}$/i.test(command.id) &&
     (!id || command.id === id) &&
-    command.gateId === 'mock' &&
-    command.simulated === true &&
+    command.gateId === request.device &&
+    command.simulated === (request.device === 'mock') &&
     command.intent === request.intent &&
     command.physicalOutcome === 'unknown' &&
     [
@@ -138,6 +151,23 @@ function validDate(value: unknown): value is string {
     Date.parse(value) <= Date.now() + 5_000
   );
 }
+function validActiveGate(value: unknown): value is ActiveGate | null {
+  return (
+    value === null ||
+    (record(value) &&
+      value.id === 'main' &&
+      (value.device === 'mock' || value.device === 'shelly') &&
+      value.simulated === (value.device === 'mock') &&
+      Array.isArray(value.permissions) &&
+      value.permissions.every((permission) => typeof permission === 'string') &&
+      record(value.capabilities) &&
+      ['fullOpening', 'stop', 'partialOpening'].every(
+        (name) =>
+          typeof (value.capabilities as Record<string, unknown>)[name] ===
+          'boolean',
+      ))
+  );
+}
 async function read(path: string, signal: AbortSignal): Promise<unknown> {
   const response = await fetch(path, {
     credentials: 'same-origin',
@@ -160,6 +190,7 @@ export async function readSession(signal: AbortSignal): Promise<Session> {
   const body = await read('/api/v1/me', signal);
   if (
     !record(body) ||
+    !validActiveGate(body.activeGate) ||
     !record(body.user) ||
     typeof body.user.id !== 'string' ||
     typeof body.user.email !== 'string' ||
@@ -176,12 +207,15 @@ export async function readSession(signal: AbortSignal): Promise<Session> {
     throw new ApiError(502, 'INVALID_RESPONSE');
   return body as Session;
 }
-export async function readStatus(signal: AbortSignal): Promise<LiveStatus> {
-  const body = await read('/api/v1/gates/mock/status', signal);
+export async function readStatus(
+  signal: AbortSignal,
+  gate: ActiveGate,
+): Promise<LiveStatus> {
+  const body = await read('/api/v1/gates/main/status', signal);
   if (
     !record(body) ||
-    body.id !== 'mock' ||
-    body.simulated !== true ||
+    body.id !== gate.device ||
+    body.simulated !== gate.simulated ||
     typeof body.online !== 'boolean' ||
     typeof body.firmware !== 'string' ||
     typeof body.temperature !== 'number' ||
@@ -206,7 +240,7 @@ export async function readStatus(signal: AbortSignal): Promise<LiveStatus> {
 export async function readOpenings(
   signal: AbortSignal,
 ): Promise<OpeningEntry[]> {
-  const body = await read('/api/v1/gates/mock/openings', signal);
+  const body = await read('/api/v1/gates/main/openings', signal);
   if (
     !record(body) ||
     !Array.isArray(body.openings) ||

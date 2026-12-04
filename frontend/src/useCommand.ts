@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, isPending, requestCommand } from './api';
-import type { CommandIntent, CommandRequest, CommandResult } from './api';
+import type {
+  ActiveGate,
+  CommandIntent,
+  CommandRequest,
+  CommandResult,
+} from './api';
 
 type Entry = {
   request: CommandRequest;
@@ -14,6 +19,7 @@ function restore(
   storageKey: string,
   userId: string | undefined,
   intent: CommandIntent,
+  gate: ActiveGate | null | undefined,
 ): Entry | null {
   try {
     const stored: unknown = JSON.parse(
@@ -25,6 +31,8 @@ function restore(
     if (
       !entry.request ||
       entry.request.userId !== userId ||
+      !gate ||
+      (entry.request.device ?? 'mock') !== gate.device ||
       entry.request.intent !== intent ||
       !/^[a-f0-9-]{36}$/i.test(entry.request.key) ||
       !Number.isFinite(Date.parse(entry.request.expiresAt))
@@ -36,7 +44,7 @@ function restore(
         ? entry.command
         : undefined;
     return {
-      request: entry.request,
+      request: { ...entry.request, device: gate.device },
       command,
       phase: command ? 'polling' : 'uncertain',
     };
@@ -45,16 +53,28 @@ function restore(
   }
 }
 
-export function useCommand(userId: string | undefined, intent: CommandIntent) {
+export function useCommand(
+  userId: string | undefined,
+  intent: CommandIntent,
+  gate: ActiveGate | null | undefined,
+) {
   const storageKey = `smartgate.command.${intent}`;
   const [entry, setEntry] = useState<Entry | null>(() =>
-    restore(storageKey, userId, intent),
+    restore(storageKey, userId, intent, gate),
   );
   const current = useRef(entry);
   const busy = useRef(false);
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const deadline = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const capability =
+    intent === 'full_open'
+      ? 'fullOpening'
+      : intent === 'pedestrian'
+        ? 'partialOpening'
+        : 'stop';
+  const canSend =
+    !!gate?.permissions.includes('control') && gate.capabilities[capability];
 
   useEffect(() => {
     mounted.current = true;
@@ -77,7 +97,13 @@ export function useCommand(userId: string | undefined, intent: CommandIntent) {
   }
 
   async function execute(next: Entry, lookup: boolean) {
-    if (busy.current || !userId) return;
+    if (
+      busy.current ||
+      !userId ||
+      next.request.device !== gate?.device ||
+      (!lookup && !canSend)
+    )
+      return;
     busy.current = true;
     controller.current = new AbortController();
     deadline.current = setTimeout(() => controller.current?.abort(), 10_000);
@@ -137,6 +163,8 @@ export function useCommand(userId: string | undefined, intent: CommandIntent) {
   function send() {
     if (
       !userId ||
+      !gate ||
+      !canSend ||
       busy.current ||
       (current.current && current.current.phase !== 'complete')
     )
@@ -144,6 +172,7 @@ export function useCommand(userId: string | undefined, intent: CommandIntent) {
     const next: Entry = {
       request: {
         userId,
+        device: gate.device,
         intent,
         key: crypto.randomUUID(),
         expiresAt: new Date(Date.now() + 15_000).toISOString(),
@@ -162,7 +191,11 @@ export function useCommand(userId: string | undefined, intent: CommandIntent) {
   }
   function check() {
     const next = current.current;
-    if (next?.phase === 'uncertain' && !busy.current) {
+    if (
+      next?.phase === 'uncertain' &&
+      !busy.current &&
+      (next.command || canSend)
+    ) {
       update({ ...next, phase: 'checking' });
       void execute(next, !!next.command);
     }
@@ -171,6 +204,7 @@ export function useCommand(userId: string | undefined, intent: CommandIntent) {
     entry,
     send,
     check,
+    canCheck: entry?.phase === 'uncertain' && (!!entry.command || canSend),
     unresolved: !!entry && entry.phase !== 'complete',
   };
 }

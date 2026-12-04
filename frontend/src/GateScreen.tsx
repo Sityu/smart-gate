@@ -47,6 +47,8 @@ export function GateScreen({
   accountAction,
   signInRequired = false,
   canPedestrian,
+  pedestrianSupported,
+  partialOpeningDurationMs = demoDurationMs.pedestrian,
   recovery,
 }: {
   gate: ReturnType<typeof useGateDemo>;
@@ -61,6 +63,8 @@ export function GateScreen({
   accountAction?: ReactNode;
   signInRequired?: boolean;
   canPedestrian?: boolean;
+  pedestrianSupported?: boolean;
+  partialOpeningDurationMs?: number;
   recovery?: ReactNode;
 }) {
   const { observation, refreshing, stale, action } = gate;
@@ -226,7 +230,7 @@ export function GateScreen({
                 gate.simulate('pedestrian');
             }}
             title={
-              canPedestrian === false
+              (pedestrianSupported ?? canPedestrian) === false
                 ? 'Partial opening is not supported yet'
                 : closeNext
                   ? 'Close gate'
@@ -242,7 +246,7 @@ export function GateScreen({
             {action === 'pedestrian' && (
               <span
                 className="action-progress"
-                style={{ animationDuration: `${demoDurationMs.pedestrian}ms` }}
+                style={{ animationDuration: `${partialOpeningDurationMs}ms` }}
                 aria-hidden="true"
               />
             )}
