@@ -1,8 +1,8 @@
 # Device authentication using native Shelly RPC
 
 This is our authentication design built from documented Shelly operations. It is
-not a built-in Shelly authentication protocol, and has not yet been verified on
-the physical device. The mock proof uses no custom WebSocket headers, custom
+not a built-in Shelly authentication protocol. Its first physical connection and
+live status read were confirmed on 2026-12-04. The implementation uses no custom WebSocket headers, custom
 script handlers, JavaScript cryptography, or device-side command queue.
 
 ## Connection flow
@@ -55,8 +55,9 @@ MQTT. [Authentication reference](https://shelly-api-docs.shelly.cloud/gen2/Gener
 For the current mock, `.dev.vars` supplies `MOCK_DEVICE_TOKEN`; the mock exposes
 that value only for the exact `KVS.Get` authentication key over its configured
 cloud connection. `MOCK_READER_TOKEN` remains a separate HTTP bearer credential.
-Neither value belongs in GitHub or browser code. No new secret has been generated
-and no physical KVS value has been written by this implementation.
+Neither value belongs in GitHub or browser code. Real-device provisioning uses
+the separate local `device:connect` command described in [README.md](README.md).
+Adding that command does not mean it has been run on the physical device.
 
 ## Backend limits and recovery
 
@@ -95,7 +96,13 @@ When the Shelly is available, first export its installed script and settings.
 Then verify KVS availability, provision a separate real-device credential locally
 without printing it, check certificate validation, confirm the native RPC frames
 and notifications, and test reconnect and reboot behavior. Use a dedicated real
-device route and expected ID; the current deployed code still routes only `mock`.
+device route and expected ID. The backend now supports a separately selected
+read-only Shelly adapter. Production switched to it on 2026-12-04 after local
+credential and WSS configuration succeeded. After the requested device restart,
+the owner supplied a successful authenticated live telemetry response at 19:13
+Europe/Budapest. Repeated reconnect and physical command checks remain open. See the
+[hardware record](hardware-acceptance.md) for deployment evidence and outstanding
+acceptance checks.
 
 The physical script and relay settings remain unchanged. This design does not
 provide persistent command deduplication, exactly-once physical execution, or

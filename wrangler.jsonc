@@ -14,8 +14,8 @@
   },
   "vars": {
     "APP_ORIGIN": "https://smart-gate.access-hub.workers.dev",
-    "GATE_DEVICE": "mock",
-    "SHELLY_DEVICE_ID": "",
+    "GATE_DEVICE": "shelly",
+    "SHELLY_DEVICE_ID": "shelly1g3-d885ac029654",
   },
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "dev": {

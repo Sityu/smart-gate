@@ -11,13 +11,16 @@ or physical gate state. The backend now has a shared device interface, configura
 mock/Shelly connections, and stable `/api/v1/gates/main/...` routes. Mock controls
 include full opening, STOP, and simulated partial opening; real Shelly mode is
 read-only. See [connection modes and the UI integration contract](device/connection-modes.md).
-Mock mode is deployed. The physical Shelly remains
-disconnected; its installed script export and native outbound WSS verification
-are still pending.
+Production selects the physical Shelly in read-only mode as of 2026-12-04,
+version `eb148297-6e36-4f38-b5c3-1495232e17e9`. Its script export and local connection
+configuration are verified. After the requested reboot, the owner confirmed
+authenticated native WSS and live physical telemetry at 19:13 Europe/Budapest.
+Physical controls remain disabled. See the
+[hardware acceptance record](device/hardware-acceptance.md).
 
-See [cloud mock instructions](device/cloud-mock.md) to run the simulated Shelly
-against the backend. The backend runs on Cloudflare; only the simulated device
-runs on your Mac.
+Use `npm run dev` with `npm run mock:local` for local mock development. The
+[cloud mock instructions](device/cloud-mock.md) apply only when the deployed
+backend selects mock mode. The production backend runs on Cloudflare.
 
 The cloud mock flow was verified on 2026-12-03, including native `KVS.Get`
 credential verification over headerless WSS, protected status, rejection of
@@ -169,7 +172,7 @@ The first backend deployment was verified on 2026-12-03:
 Deployment runs locally through Wrangler OAuth. Credentials stay on the local
 machine, outside the repository; do not upload them to GitHub, including GitHub
 Actions secrets. GitHub Actions only runs checks and a deployment dry run.
-A verified export of the installed Shelly script remains pending. Mock runtime
+The installed Shelly script has a verified private export. Mock runtime
 tokens are generated locally in the ignored `.dev.vars` file and deployed as
 Cloudflare secrets; they never go to GitHub. Billing details
 could not be read through MCP with its current scopes; plan verification used

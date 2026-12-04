@@ -1,5 +1,9 @@
 # Backend handoff: connect the smartGate frontend
 
+For the current UI task, use [Stable API and mock/Shelly switching](stable-api-handoff.md).
+It consolidates the implemented contract and switching acceptance checks; the
+original request below remains historical context.
+
 ## Device adapter update — 2026-12-04
 
 The backend now prepares mock and real Shelly modes behind a `GateDevice`

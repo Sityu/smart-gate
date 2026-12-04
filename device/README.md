@@ -1,7 +1,8 @@
 # Shelly mock and script export
 
-The installed smartGate script has not been exported yet. Appendix A of the
-project handoff is a reconstruction, not a verified device backup.
+The installed smartGate script was exported and verified on 2026-12-04.
+Appendix A of the project handoff remains a reconstruction; the private export
+is the device backup. See the [hardware record](hardware-acceptance.md).
 
 ## Work without the Shelly
 
@@ -63,6 +64,53 @@ Review the export for credentials and personal data before copying a reviewed
 script here as `smartGate.js`; this repository is public. Do not force-add
 private exports, passwords, or complete configuration to Git.
 
-Preserve local control and the device-local pedestrian timer. These tools do not
-start, stop, install, or modify scripts, change configuration, or control relays.
-The live backend still exposes only its health endpoint.
+The exporter preserves local control and the device-local pedestrian timer. It
+does not start, stop, install, or modify scripts, change configuration, or control
+relays.
+
+## Configure the real device connection
+
+After exporting the device, run on its local network:
+
+```bash
+npm run device:connect
+```
+
+Enter the admin password at the hidden prompt. This command targets the verified
+device at `192.168.1.207`. It creates or reuses a separate `SHELLY_DEVICE_TOKEN`
+in the existing ignored `.dev.vars` file, with private permissions. The password
+and credential are sent to curl through stdin, never command arguments. Run only
+on the trusted local network: local HTTP Digest authenticates the requests but
+does not encrypt their bodies.
+
+Reads use GET. Before each write, the helper obtains a Digest challenge using
+read-only `Ws.GetConfig`, then sends one authenticated POST with a complete body.
+This avoids firmware 2.2.0 rejecting curl's empty initial Digest POST with HTTP 400. An uncertain write is not automatically repeated; rerunning the setup first
+checks the stored credential and connection settings.
+
+The command checks identity, local authentication, MQTT RPC and BLE RPC settings.
+It refuses an unrelated outbound WebSocket destination or a different existing
+`smartgate_auth` credential. Its only device writes are that KVS credential and
+the native outbound WebSocket configuration for
+`wss://smart-gate.access-hub.workers.dev/devices/shelly/connect`, using `ca.pem`
+certificate validation. Settings are read back before reporting success.
+
+It prints and saves a private report under
+`device/private-exports/connection-*/report.json` before setup begins, then updates
+it before each device call. `status` is `running`, `failed`, or `succeeded`;
+`stage`, `lastRpc`, and a sanitized `error` identify failures without logging
+passwords, tokens, request parameters, or device response bodies. Only a
+`succeeded` report with `configured: true` verifies completed local setup. A
+`running` report may mean an interrupted attempt. Report-file creation or write
+failures are reported explicitly in the terminal.
+
+Scripts, relay configuration and device reboot are outside this command. If setup fails
+partway through, keep `.dev.vars` and rerun after resolving the reported issue;
+do not generate a replacement credential blindly.
+
+This is the local half of setup. The backend must receive the same credential as
+a Cloudflare secret, select `GATE_DEVICE=shelly` and the verified device ID, and be
+deployed before authentication and remote telemetry can be verified. Until then,
+connection attempts can be rejected by the current mock-mode backend. A local
+`connected` value alone does not establish backend authentication. If the device
+reports a restart requirement, review it separately; this command never reboots.

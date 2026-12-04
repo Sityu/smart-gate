@@ -15,6 +15,7 @@
     "mock:local": "tsx scripts/mock-cloud.ts --url http://127.0.0.1:8787",
     "mock:local:probe": "tsx scripts/probe-cloud.ts --url http://127.0.0.1:8787",
     "device:export": "bash scripts/export-shelly.sh",
+    "device:connect": "bash scripts/connect-shelly.sh",
     "dev": "npm run build:auth && npm run build:frontend && wrangler dev --local --var GATE_DEVICE:mock",
     "dev:frontend": "npm --prefix frontend run dev",
     "build:frontend": "npm --prefix frontend run build",
