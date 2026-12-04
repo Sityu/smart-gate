@@ -552,3 +552,107 @@ it('rejects cross-origin, actor spoofing, raw RPC, missing keys and excessive ex
   );
   expect(bearer.status).toBe(401);
 });
+
+it('pairs the last acknowledged opening with its opener, ignoring STOP and falling back to email', async () => {
+  const first = await user(true, 'eva@example.invalid');
+  const second = await user(true, 'other@example.invalid');
+  await call('/api/v1/auth/profile', { name: 'Éva' }, first.session);
+  await device();
+  const opening = await submit(first.session);
+  const { command } = await opening.json<{ command: Command }>();
+  expect(command.state).toBe('acknowledged');
+  await call(
+    '/api/v1/gates/mock/stop',
+    { expiresAt: body().expiresAt },
+    second.session,
+    crypto.randomUUID(),
+  );
+  await evictDurableObject(env.GATE_CONNECTION.getByName('mock'));
+  expect(
+    await (
+      await call('/api/v1/gates/mock/status', undefined, second.session)
+    ).json(),
+  ).toMatchObject({
+    lastTriggeredAt: command.acknowledgedAt,
+    lastTriggeredBy: { name: 'Éva', email: first.email },
+  });
+  const next = await submit(second.session);
+  const { command: nextCommand } = await next.json<{ command: Command }>();
+  expect(nextCommand.state).toBe('acknowledged');
+  expect(
+    await (
+      await call('/api/v1/gates/mock/status', undefined, first.session)
+    ).json(),
+  ).toMatchObject({
+    lastTriggeredAt: nextCommand.acknowledgedAt,
+    lastTriggeredBy: { name: null, email: second.email },
+  });
+});
+
+it('returns the ten latest acknowledged openings while offline, excluding other commands before limiting', async () => {
+  const path = '/api/v1/gates/mock/openings';
+  expect((await call(path)).status).toBe(401);
+  const first = await user(false, 'eva@example.invalid');
+  const second = await user(false, 'alex@example.invalid');
+  await call('/api/v1/auth/profile', { name: 'Éva' }, first.session);
+  expect(await (await call(path, undefined, first.session)).json()).toEqual({
+    openings: [],
+  });
+  const firstUser = await (
+    await call('/api/v1/me', undefined, first.session)
+  ).json<{ user: { id: string } }>();
+  const secondUser = await (
+    await call('/api/v1/me', undefined, second.session)
+  ).json<{ user: { id: string } }>();
+  const stub = env.GATE_CONNECTION.getByName('mock');
+  const base = Date.now() - 100_000;
+  await runInDurableObject(stub, (_instance, ctx) => {
+    for (let i = 0; i < 75; i++) {
+      const at = new Date(base + i * 1000).toISOString();
+      const actor = i % 2 ? secondUser.user.id : firstUser.user.id;
+      const email = i % 2 ? second.email : first.email;
+      ctx.storage.sql.exec(
+        'INSERT INTO commands (id,actor_id,actor_email,idempotency_key,intent,expires_at,state,created_at,updated_at,acknowledged_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        `entry-${i}`,
+        actor,
+        email,
+        `key-${i}`,
+        i < 12 || i % 2 ? 'full_open' : 'stop',
+        at,
+        i < 12 || i % 2 === 0 ? 'acknowledged' : i % 3 ? 'failed' : 'unknown',
+        at,
+        at,
+        i === 74 ? null : at,
+      );
+    }
+  });
+  const response = await call(path, undefined, second.session);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(await response.json()).toEqual({
+    openings: Array.from({ length: 10 }, (_, index) => {
+      const i = 11 - index;
+      return {
+        id: `entry-${i}`,
+        at: new Date(base + i * 1000).toISOString(),
+        by:
+          i % 2
+            ? { name: null, email: second.email }
+            : { name: 'Éva', email: first.email },
+      };
+    }),
+  });
+  expect(
+    (await call(`${path}?limit=20`, undefined, first.session)).status,
+  ).toBe(400);
+  await runInDurableObject(
+    env.HOUSEHOLD_AUTH.getByName('home'),
+    (_instance, ctx) => {
+      ctx.storage.sql.exec(
+        'UPDATE users SET can_read_mock=0 WHERE id=?',
+        firstUser.user.id,
+      );
+    },
+  );
+  expect((await call(path, undefined, first.session)).status).toBe(403);
+});

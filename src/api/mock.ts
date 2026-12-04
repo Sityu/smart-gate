@@ -8,7 +8,10 @@ export type MockGateway = {
   readerToken?: string;
   connect: (request: Request) => Promise<Response>;
   readStatus: () => Promise<Response>;
-  lastTriggeredAt?: () => Promise<string | null>;
+  lastTrigger?: () => Promise<{
+    at: string;
+    by: { name: string | null; email: string };
+  } | null>;
 };
 
 export function createMockApi(gateway: MockGateway) {
@@ -42,9 +45,11 @@ export function createMockApi(gateway: MockGateway) {
           const response = await gateway.readStatus();
           if (!response.ok) return response;
           const status = await response.json<Record<string, unknown>>();
+          const trigger = await gateway.lastTrigger?.();
           return context.json({
             ...status,
-            lastTriggeredAt: (await gateway.lastTriggeredAt?.()) ?? null,
+            lastTriggeredAt: trigger?.at ?? null,
+            lastTriggeredBy: trigger?.by ?? null,
           });
         }
       }

@@ -171,7 +171,7 @@ commands build and serve the combined frontend and backend.
   checking, stale or unknown status. A tooltip and screen-reader
   text retain the detailed state, including offline, stale, unknown and checking.
   The last observation remains available to screen readers. Device temperature
-  appears beside the date, or beneath it on narrow screens, with a thermometer icon.
+  appears inline beside the opening time with a thermometer icon, including on mobile.
   Service errors remain below the controls; healthy service status is hidden.
 - The opening history icon and date appear in the top-left header, opposite the user account.
   **Last opened** remains available as a tooltip and screen-reader label.
@@ -188,7 +188,7 @@ commands build and serve the combined frontend and backend.
   The optional `App` user prop accepts a display name, falling back to email.
   The account area is hidden when no user is supplied. This is a presentation input for
   the demo only. Connected mode uses the authenticated session instead.
-- There is no activity panel, history API or persistent cache.
+- Opening history is fetched on tap; there is no persistent browser cache.
 
 The gate countdown appears only beneath the illustration. Paused controls show
 **Close gate**, and healthy service status is hidden while service errors remain
@@ -246,3 +246,26 @@ Touch ID or its passcode. Real-device installation and authentication still need
 acceptance testing on the household's phones.
 
 The local demo stays usable independently of live integration.
+
+Tapping the history icon/time opens a scrollable list of the latest 10 acknowledged
+full-opening requests, newest first. Each row has a Hungarian date/time and the
+opener's saved name, falling back to email. Live mode fetches
+`GET /api/v1/gates/mock/openings` each time the popup opens; closing it aborts the
+request. Loading, empty, timeout and retry states stay inside the popup. History
+remains accessible when telemetry is offline or the header timestamp is unknown.
+The endpoint uses the retained command journal (30-day cleanup on admission).
+These are acknowledged app requests, not measured motion or physical-remote actions.
+
+The local demo supplies 10 sample rows for Jamie and Alex Morgan. Live status pairs
+`lastTriggeredBy` with `lastTriggeredAt`; a newly acknowledged local opening shows
+the current user's name in the header hover hint immediately. Tapping outside or
+pressing Escape dismisses the popup.
+
+Opening controls use slightly larger icons without the normal Partial/Full opening
+captions. Accessible names and hover hints remain. After a pause, **Close gate**
+stays visible to clarify the changed action.
+
+The header uses larger status text and icons. A 48px hamburger-menu target sits beside
+the signed-in name in the top-right corner. The menu shows the full name/email and
+Sign out; tapping outside or pressing Escape closes it. Long header names truncate
+on narrow screens; at 360px and below, the account and status use separate rows. Sign out remains disabled in the local demo, which has no session.

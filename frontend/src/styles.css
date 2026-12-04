@@ -38,18 +38,67 @@ p {
   gap: 16px;
   width: min(100% - 48px, 920px);
   margin: 0 auto;
-  padding: 16px 0;
+  padding: 24px 0;
 }
 .account-summary {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   text-align: right;
 }
 .account-name {
-  font-size: 0.875rem;
+  min-width: 0;
+  font-size: 1rem;
   color: #e2e6ee;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-menu {
+  position: relative;
+  flex: none;
+}
+.account-menu-toggle {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #c4cbd6;
+  cursor: pointer;
+}
+.account-menu-toggle:hover,
+.account-menu-toggle[aria-expanded='true'] {
+  background: #ffffff0a;
+  color: #f0f2f6;
+}
+.account-menu-toggle:focus-visible,
+.account-menu-panel button:focus-visible {
+  outline: 2px solid #89b0ff;
+  outline-offset: 2px;
+}
+.account-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 3;
+  width: min(240px, calc(100vw - 40px));
+  padding: 8px;
+  border: 1px solid #495363;
+  border-radius: 10px;
+  background: #24272f;
+  box-shadow: 0 4px 16px #0006;
+  text-align: left;
+}
+.account-menu-name {
+  padding: 8px 10px 12px;
+  border-bottom: 1px solid #ffffff12;
+  color: #bcc3ce;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 .gate-controller {
@@ -65,16 +114,17 @@ h1 {
   line-height: 1.25;
 }
 .device-connection {
+  position: relative;
   display: grid;
-  grid-template-columns: 10px auto auto;
+  grid-template-columns: 12px auto auto;
   align-items: center;
   gap: 4px 10px;
   flex-shrink: 0;
   text-align: left;
 }
 .connection-indicator {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   margin-top: 0;
   flex: none;
   border-radius: 50%;
@@ -84,10 +134,10 @@ h1 {
 .last-opened {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 1px;
   margin: 0;
   color: #bcc3ce;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   line-height: 1.5;
 }
 .last-opened dt {
@@ -110,12 +160,22 @@ h1 {
   color: #ebc078;
 }
 .opening-time {
-  position: relative;
+  position: static;
 }
 .opening-time summary {
+  position: relative;
   list-style: none;
   cursor: pointer;
   padding: 6px 0;
+}
+.opening-time summary::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -19px;
+  right: -4px;
+  height: 44px;
+  transform: translateY(-50%);
 }
 .opening-time summary::-webkit-details-marker {
   display: none;
@@ -128,14 +188,54 @@ h1 {
 .history-date {
   position: absolute;
   top: 100%;
-  left: -20px;
+  left: 0;
   z-index: 2;
   padding: 8px 12px;
   border: 1px solid #495363;
   border-radius: 8px;
   background: #24272f;
-  white-space: nowrap;
+  white-space: normal;
+  width: min(300px, calc(100vw - 40px));
+  max-height: min(360px, calc(100svh - 100px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 4px 16px #0006;
+}
+.history-date h2 {
+  margin: 4px 0 8px;
+  font-size: 0.875rem;
+}
+.history-date ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.history-date li {
+  padding: 10px 0;
+  border-top: 1px solid #ffffff12;
+}
+.history-date time {
+  white-space: nowrap;
+}
+.history-message {
+  margin: 10px 0;
+  color: #bcc3ce;
+}
+.history-retry {
+  min-height: 44px;
+  padding: 6px 12px;
+  color: #aac7ff;
+  border: 1px solid #7098d7;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.history-opener {
+  display: block;
+  margin-top: 4px;
+  color: #bcc3ce;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .controls-grid {
   display: grid;
@@ -240,11 +340,12 @@ h1 {
     0 0 16px #407ee915;
 }
 .control-icon {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  height: 72px;
-  margin-bottom: 12px;
+  height: 104px;
+  margin-bottom: 0;
 }
 .control-caption {
   color: #c3d4ee;
@@ -259,7 +360,7 @@ h1 {
   color: #e0ecff;
 }
 .car-scene {
-  width: 112px;
+  width: 164px;
   height: 100%;
   max-width: 100%;
   overflow: visible;
@@ -288,9 +389,10 @@ h1 {
   animation: wheel-turn 0.85s linear infinite;
 }
 .footprints-scene {
-  display: grid;
-  place-items: center;
-  width: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
   max-width: 100%;
   height: 100%;
 }
@@ -299,6 +401,10 @@ h1 {
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+.footprints-idle {
+  max-width: 100%;
+  max-height: 100%;
 }
 .pedestrian-button[aria-busy='true'] .footprints-idle {
   display: none;
@@ -397,13 +503,17 @@ h1 {
   margin: 0;
 }
 .temperature-summary {
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px auto;
   align-items: center;
-  gap: 6px;
+  gap: 1px;
   color: #bcc3ce;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.temperature-summary .detail-note {
+  grid-column: 2;
 }
 .detail-note {
   color: #9da5b5;
@@ -470,11 +580,8 @@ h1 {
 }
 
 @media (max-width: 600px) {
-  .device-connection {
-    grid-template-columns: 10px auto;
-  }
-  .temperature-summary {
-    grid-column: 2;
+  .site-header {
+    gap: 12px;
   }
 }
 @media (max-width: 400px) {
@@ -495,13 +602,23 @@ h1 {
   .control-caption {
     font-size: 0.8125rem;
   }
-  .control-icon {
-    margin-bottom: 10px;
+}
+@media (max-width: 360px) {
+  .site-header {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .account-summary {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .device-connection {
+    order: 1;
   }
 }
 @media (max-height: 740px) {
   .site-header {
-    padding: 10px 0;
+    padding: 16px 0;
   }
   .gate-controller {
     padding: 0 0 12px;
@@ -520,8 +637,7 @@ h1 {
     min-height: 196px;
   }
   .control-icon {
-    height: 60px;
-    margin-bottom: 8px;
+    height: 88px;
   }
   .stop-button {
     min-height: 44px;
@@ -529,7 +645,7 @@ h1 {
   }
   .feedback {
     min-height: 38px;
-    padding: 8px 0;
+    padding: 12px 0;
     font-size: 0.8125rem;
   }
 }
@@ -545,11 +661,10 @@ h1 {
     min-height: 168px;
   }
   .control-icon {
-    height: 48px;
-    margin-bottom: 6px;
+    height: 72px;
   }
   .car-scene {
-    width: 100px;
+    width: 140px;
   }
   .connection-summary {
     padding-top: 6px;
@@ -572,19 +687,24 @@ h1 {
   }
 }
 .account-link {
-  align-self: flex-end;
-  padding: 6px 0;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: #8db9ff;
-  font-size: 0.75rem;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: 0.9375rem;
+  text-align: left;
   cursor: pointer;
+}
+.account-link:hover:not(:disabled) {
+  background: #ffffff08;
 }
 .account-link:disabled {
   opacity: 0.6;
-  cursor: wait;
+  cursor: default;
 }
 
 .recovery-button {

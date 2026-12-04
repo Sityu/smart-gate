@@ -8,7 +8,7 @@ const rightFoot = 'translate(52 9) rotate(10) scale(-1 1)';
 export function FootprintsIcon() {
   return (
     <span className="footprints-scene" aria-hidden="true">
-      <Footprints className="footprints-idle" size={50} strokeWidth={1.5} />
+      <Footprints className="footprints-idle" size={76} strokeWidth={1.5} />
       <svg
         className="walking-scene"
         viewBox="0 -6 80 56"

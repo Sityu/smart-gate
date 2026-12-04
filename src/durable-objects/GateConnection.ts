@@ -126,8 +126,11 @@ export class GateConnection extends DurableObject<Env> {
   history() {
     return this.journal.history();
   }
-  lastTriggeredAt() {
-    return this.journal.lastTriggeredAt();
+  lastTrigger() {
+    return this.journal.lastTrigger();
+  }
+  openings() {
+    return this.journal.openings();
   }
   async submit(input: CommandInput) {
     const socket = this.socket();

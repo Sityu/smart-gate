@@ -417,6 +417,13 @@ export class HouseholdAuth extends DurableObject<Env> {
     );
     return { status: 200, body: { name } };
   }
+  nameForUser(id: string): string | null {
+    return (
+      this.sql
+        .exec<{ name: string | null }>('SELECT name FROM users WHERE id=?', id)
+        .toArray()[0]?.name ?? null
+    );
+  }
   async session(token: string): Promise<SessionUser | null> {
     if (!/^[a-f0-9]{64}$/.test(token)) return null;
     const hash = await tokenHash(token);

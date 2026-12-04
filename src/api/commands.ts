@@ -14,6 +14,7 @@ export function createCommandApi(gateway: CommandGateway) {
     '/api/v1/gates/mock/stop',
     '/api/v1/gates/mock/pedestrian',
     '/api/v1/gates/mock/history',
+    '/api/v1/gates/mock/openings',
     '/api/v1/commands/:id',
   ]) {
     app.use(
@@ -46,6 +47,9 @@ export function createCommandApi(gateway: CommandGateway) {
   });
   app.get('/api/v1/gates/mock/history', async (c) =>
     c.json({ commands: await gateway.history() }),
+  );
+  app.get('/api/v1/gates/mock/openings', async (c) =>
+    c.json({ openings: await gateway.openings() }),
   );
   for (const action of ['trigger', 'stop', 'pedestrian'])
     app.post(`/api/v1/gates/mock/${action}`, async (c) => {

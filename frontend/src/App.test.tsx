@@ -272,7 +272,7 @@ describe('gate controls', () => {
       'datetime',
       '2026-12-02T18:30:00.000Z',
     );
-    expect(opening).not.toHaveTextContent('Unknown');
+    expect(opening.querySelector('summary')).not.toHaveTextContent('Unknown');
   });
 
   it('keeps malformed opening history unknown', () => {
@@ -346,9 +346,7 @@ describe('gate controls', () => {
       const stop = screen.getByRole('button', { name: 'STOP' });
       expect(stop).toHaveAttribute('aria-disabled', 'true');
       fireEvent.click(stop);
-      expect(screen.getByRole('status')).not.toHaveTextContent(
-        /ready for another opening/i,
-      );
+      expect(screen.getByRole('status')).not.toBeEmptyDOMElement();
       buttons().forEach((button) => {
         fireEvent.click(button);
         expect(button).toHaveAttribute('aria-busy', 'false');
@@ -416,9 +414,7 @@ describe('gate controls', () => {
     buttons().forEach((button) =>
       expect(button).toHaveAttribute('aria-disabled', 'false'),
     );
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /ready for another opening/i,
-    );
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it.each([
@@ -487,6 +483,24 @@ it('ages relative opening history and reveals the full Hungarian date on tap', a
   expect(history).toHaveTextContent('2026. 12. 03.');
   await advance(60_000);
   expect(history.querySelector('summary')).toHaveTextContent('6 minutes ago');
+});
+
+it('dismisses opening history outside the tooltip or with Escape, preserving inside taps', async () => {
+  render(<App user={{ name: 'Alex' }} lastOpenedAt="2026-12-03T13:55:00Z" />);
+  await advance();
+  const history = screen.getByLabelText('Last opened');
+  const summary = history.querySelector('summary')!;
+  const details = history.querySelector('details')!;
+  fireEvent.click(summary);
+  fireEvent.pointerDown(history.querySelector('.history-date')!);
+  expect(details).toHaveAttribute('open');
+  fireEvent.pointerDown(screen.getByLabelText('Signed-in user'));
+  expect(details).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  summary.focus();
+  fireEvent.keyDown(summary, { key: 'Escape' });
+  expect(details).not.toHaveAttribute('open');
+  expect(summary).toHaveFocus();
 });
 
 it.each([

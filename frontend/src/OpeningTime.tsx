@@ -1,7 +1,93 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError } from './api';
+import type { OpeningEntry } from './api';
 
-export function OpeningTime({ date }: { date: Date }) {
+const formatDate = (date: Date) =>
+  date.toLocaleString('hu-HU', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+export function OpeningTime({
+  date,
+  openedBy,
+  entries,
+  loadHistory,
+}: {
+  date?: Date;
+  openedBy?: string;
+  entries?: OpeningEntry[];
+  loadHistory?: (signal: AbortSignal) => Promise<OpeningEntry[]>;
+}) {
   const [now, setNow] = useState(Date.now);
+  const [open, setOpen] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    entries: OpeningEntry[];
+    error?: string;
+  } | null>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !loadHistory) return;
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => {
+      controller.abort();
+      if (active)
+        setResult({ entries: [], error: 'History took too long to load.' });
+    }, 10_000);
+    void loadHistory(controller.signal)
+      .then((entries) => {
+        if (active && !controller.signal.aborted) setResult({ entries });
+      })
+      .catch((error: unknown) => {
+        if (!active || controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401)
+          location.replace('/auth');
+        setResult({
+          entries: [],
+          error:
+            error instanceof ApiError && error.status === 403
+              ? 'History is unavailable for this account.'
+              : 'Could not load opening history.',
+        });
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [open, loadHistory, attempt]);
+  useEffect(() => {
+    function dismissOutside(event: PointerEvent) {
+      const details = detailsRef.current;
+      if (
+        details?.open &&
+        event.target instanceof Node &&
+        !details.contains(event.target)
+      )
+        details.open = false;
+    }
+    function dismissOnEscape(event: KeyboardEvent) {
+      const details = detailsRef.current;
+      if (event.key !== 'Escape' || !details?.open) return;
+      const focusInside = details.contains(document.activeElement);
+      details.open = false;
+      if (focusInside) details.querySelector('summary')?.focus();
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, []);
   useEffect(() => {
     const update = () => setNow(Date.now());
     const timer = setInterval(update, 30_000);
@@ -11,7 +97,9 @@ export function OpeningTime({ date }: { date: Date }) {
       document.removeEventListener('visibilitychange', update);
     };
   }, []);
-  const seconds = Math.max(0, Math.floor((now - date.getTime()) / 1000));
+  const seconds = date
+    ? Math.max(0, Math.floor((now - date.getTime()) / 1000))
+    : 0;
   const unit = seconds < 3600 ? 'minute' : seconds < 86400 ? 'hour' : 'day';
   const amount = Math.floor(
     seconds / (unit === 'minute' ? 60 : unit === 'hour' ? 3600 : 86400),
@@ -20,20 +108,85 @@ export function OpeningTime({ date }: { date: Date }) {
     seconds < 60
       ? 'Just now'
       : `${amount} ${unit}${amount === 1 ? '' : 's'} ago`;
-  const fullDate = date.toLocaleString('hu-HU', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  const fullDate = date ? formatDate(date) : 'Opening history';
+  const history = loadHistory
+    ? (result?.entries ?? [])
+    : (entries ??
+      (date
+        ? [
+            {
+              id: 'latest',
+              at: date.toISOString(),
+              by: { name: openedBy ?? null, email: '' },
+            },
+          ]
+        : []));
   return (
-    <details className="opening-time">
-      <summary title={fullDate}>
-        <time dateTime={date.toISOString()}>{relative}</time>
+    <details
+      className="opening-time"
+      ref={detailsRef}
+      onToggle={(event) => {
+        const nextOpen = event.currentTarget.open;
+        if (nextOpen) {
+          setResult(null);
+          if (historyRef.current) historyRef.current.scrollTop = 0;
+        }
+        setOpen(nextOpen);
+      }}
+    >
+      <summary
+        title={openedBy ? `${fullDate}\nOpened by ${openedBy}` : fullDate}
+      >
+        {date ? (
+          <time dateTime={date.toISOString()}>{relative}</time>
+        ) : (
+          'Unknown'
+        )}
       </summary>
-      <span className="history-date">{fullDate}</span>
+      <div
+        ref={historyRef}
+        className="history-date"
+        role="region"
+        aria-label="Recent openings"
+        tabIndex={0}
+      >
+        <h2>Recent openings</h2>
+        {loadHistory && !result ? (
+          <p className="history-message" aria-live="polite">
+            Loading openings…
+          </p>
+        ) : result?.error ? (
+          <div className="history-message" aria-live="polite">
+            <p>{result.error}</p>
+            <button
+              type="button"
+              className="history-retry"
+              onClick={() => {
+                setResult(null);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : history.length ? (
+          <ol>
+            {history.slice(0, 10).map((entry) => (
+              <li key={entry.id}>
+                <time dateTime={entry.at}>
+                  {formatDate(new Date(entry.at))}
+                </time>
+                <span className="history-opener">
+                  Opened by{' '}
+                  {entry.by.name?.trim() || entry.by.email || 'Unknown'}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="history-message">No recorded openings yet.</p>
+        )}
+      </div>
     </details>
   );
 }

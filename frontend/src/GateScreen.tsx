@@ -3,6 +3,8 @@ import { CarIcon } from './CarIcon';
 import { FootprintsIcon } from './FootprintsIcon';
 import { SlidingGate } from './SlidingGate';
 import { OpeningTime } from './OpeningTime';
+import { AccountMenu } from './AccountMenu';
+import type { OpeningEntry } from './api';
 import { demoDurationMs } from './demo';
 import type { useGateDemo } from './useGateDemo';
 import type { ReactNode } from 'react';
@@ -15,12 +17,15 @@ const issueMessages = {
   failure: 'Service unavailable. Device status unknown.',
 };
 
-export type UserDisplay = { name?: string; email?: string };
+export type UserDisplay = { name?: string | null; email?: string };
 
 export function GateScreen({
   gate,
   user,
   lastOpenedAt,
+  lastOpenedBy,
+  openingHistory,
+  loadOpeningHistory,
   historyLabel = 'Last opened',
   feedbackOverride,
   accountAction,
@@ -31,6 +36,9 @@ export function GateScreen({
   gate: ReturnType<typeof useGateDemo>;
   user?: UserDisplay;
   lastOpenedAt?: string;
+  lastOpenedBy?: UserDisplay;
+  openingHistory?: OpeningEntry[];
+  loadOpeningHistory?: (signal: AbortSignal) => Promise<OpeningEntry[]>;
   historyLabel?: string;
   feedbackOverride?: string;
   accountAction?: ReactNode;
@@ -65,9 +73,7 @@ export function GateScreen({
 
   let feedback = 'Ready to open.';
   if (gate.result === 'completed') {
-    feedback = gate.canSimulate
-      ? 'Ready for another opening.'
-      : 'Please wait a moment…';
+    feedback = gate.canSimulate ? '' : 'Please wait a moment…';
   }
   if (gate.animation.phase !== 'closed') feedback = '';
   if (stale) feedback = 'Observation is stale. Reload to refresh.';
@@ -78,18 +84,18 @@ export function GateScreen({
   return (
     <>
       <header className="site-header">
-        <section
-          className="device-connection"
-          aria-label="Device connection"
-          aria-live="polite"
-          aria-atomic="true"
-        >
+        <section className="device-connection" aria-label="Device connection">
           <span
             className={`connection-indicator ${connectionState === 'online' ? 'connection-online' : connectionState === 'offline' ? 'connection-offline' : 'connection-uncertain'}`}
             title={deviceStatus}
             aria-hidden="true"
           />
-          <span className="sr-only" data-testid="device-status">
+          <span
+            className="sr-only"
+            data-testid="device-status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
             {deviceStatus}.{' '}
             {observedAt ? (
               <>
@@ -106,25 +112,12 @@ export function GateScreen({
               'No observation yet'
             )}
           </span>
-          <dl className="last-opened" aria-label={historyLabel}>
-            <dt title={historyLabel}>
-              <History size={15} aria-hidden="true" />
-              <span className="sr-only">{historyLabel}</span>
-            </dt>
-            <dd>
-              {openedAt && !Number.isNaN(openedAt.getTime()) ? (
-                <OpeningTime date={openedAt} />
-              ) : (
-                'Unknown'
-              )}
-            </dd>
-          </dl>
           <div
             className="temperature-summary"
             aria-label="Device temperature"
             title="Device temperature"
           >
-            <Thermometer size={15} aria-hidden="true" />
+            <Thermometer size={18} aria-hidden="true" />
             <span>
               {temperature === undefined
                 ? 'Unavailable'
@@ -134,21 +127,54 @@ export function GateScreen({
               <span className="detail-note">Last known</span>
             )}
           </div>
+          <dl className="last-opened" aria-label={historyLabel}>
+            <dt title={historyLabel}>
+              <History size={18} aria-hidden="true" />
+              <span className="sr-only">{historyLabel}</span>
+            </dt>
+            <dd>
+              <OpeningTime
+                date={
+                  openedAt && !Number.isNaN(openedAt.getTime())
+                    ? openedAt
+                    : undefined
+                }
+                openedBy={
+                  lastOpenedBy?.name?.trim() || lastOpenedBy?.email?.trim()
+                }
+                entries={openingHistory}
+                loadHistory={loadOpeningHistory}
+              />
+            </dd>
+          </dl>
         </section>
         {!signInRequired && userLabel && (
           <div className="account-summary" aria-label="Signed-in user">
-            <span className="account-name">{userLabel}</span>
-            {accountAction}
+            <span className="account-name" title={userLabel}>
+              {userLabel}
+            </span>
+            <AccountMenu name={userLabel}>
+              {accountAction ?? (
+                <button className="account-link" disabled>
+                  Sign out
+                </button>
+              )}
+            </AccountMenu>
           </div>
         )}
       </header>
       <main className="gate-controller">
-        <h1>Gate control</h1>
+        <h1 className="sr-only">Gate control</h1>
         <SlidingGate frame={gate.animation} />
 
         <div className="controls-grid">
           <button
             className="control-button pedestrian-button"
+            aria-label={
+              closeNext && canPedestrian !== false
+                ? 'Close gate'
+                : 'Partial opening'
+            }
             aria-disabled={!(canPedestrian ?? gate.canSimulate)}
             aria-busy={action === 'pedestrian'}
             aria-describedby="interaction-status"
@@ -159,17 +185,17 @@ export function GateScreen({
             title={
               canPedestrian === false
                 ? 'Partial opening is not supported yet'
-                : undefined
+                : closeNext
+                  ? 'Close gate'
+                  : 'Partial opening'
             }
           >
             <span className="control-icon">
               <FootprintsIcon />
             </span>
-            <span className="control-caption">
-              {closeNext && canPedestrian !== false
-                ? 'Close gate'
-                : 'Partial opening'}
-            </span>
+            {closeNext && canPedestrian !== false && (
+              <span className="control-caption">Close gate</span>
+            )}
             {action === 'pedestrian' && (
               <span
                 className="action-progress"
@@ -180,6 +206,8 @@ export function GateScreen({
           </button>
           <button
             className="control-button gate-button"
+            aria-label={closeNext ? 'Close gate' : 'Full opening'}
+            title={closeNext ? 'Close gate' : 'Full opening'}
             aria-disabled={!gate.canSimulate}
             aria-busy={action === 'start'}
             aria-describedby="interaction-status"
@@ -188,9 +216,7 @@ export function GateScreen({
             <span className="control-icon">
               <CarIcon />
             </span>
-            <span className="control-caption">
-              {closeNext ? 'Close gate' : 'Full opening'}
-            </span>
+            {closeNext && <span className="control-caption">Close gate</span>}
             {action === 'start' && (
               <span
                 className="action-progress"
@@ -215,8 +241,6 @@ export function GateScreen({
         <p
           className={`feedback ${observation?.issue || stale ? 'feedback-warning' : ''}`}
           role="status"
-          aria-live="polite"
-          aria-atomic="true"
           id="interaction-status"
         >
           {feedback}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError, readSession, readStatus } from './api';
-import type { Session } from './api';
+import type { LastOpener, Session } from './api';
 import type { GateObservation } from './demo';
 
 type LiveState = {
@@ -11,6 +11,7 @@ type LiveState = {
   message: string;
   needsSignIn: boolean;
   lastTriggeredAt?: string;
+  lastTriggeredBy?: LastOpener;
 };
 
 export function useLiveGate() {
@@ -86,6 +87,7 @@ export function useLiveGate() {
             issue: status.online ? undefined : 'offline',
           },
           lastTriggeredAt: status.lastTriggeredAt ?? undefined,
+          lastTriggeredBy: status.lastTriggeredBy ?? undefined,
           message: status.online
             ? 'Mock device connected. Controls unavailable.'
             : 'Device offline.',
@@ -117,6 +119,7 @@ export function useLiveGate() {
           refreshing: false,
           message,
           lastTriggeredAt: stopped ? undefined : previous.lastTriggeredAt,
+          lastTriggeredBy: stopped ? undefined : previous.lastTriggeredBy,
           observation: {
             telemetry: stopped ? undefined : previous.observation?.telemetry,
             device: offline ? 'offline' : 'unknown',

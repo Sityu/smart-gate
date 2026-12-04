@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { GateScreen } from './GateScreen';
 import { useLiveGate } from './useLiveGate';
 import { useCommand } from './useCommand';
-import { signOut } from './api';
+import { readOpenings, signOut } from './api';
 import { useGateAnimation } from './useGateAnimation';
 import type { CommandResult } from './api';
 
@@ -149,12 +149,16 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     opening.entry.command.state === 'acknowledged'
       ? opening.entry.command.acknowledgedAt
       : undefined;
-  const lastTriggeredAt =
+  const localOpeningIsLatest =
     acknowledgedAt &&
     (!live.lastTriggeredAt ||
-      Date.parse(acknowledgedAt) > Date.parse(live.lastTriggeredAt))
-      ? acknowledgedAt
-      : live.lastTriggeredAt;
+      Date.parse(acknowledgedAt) > Date.parse(live.lastTriggeredAt));
+  const lastTriggeredAt = localOpeningIsLatest
+    ? acknowledgedAt
+    : live.lastTriggeredAt;
+  const lastTriggeredBy = localOpeningIsLatest
+    ? live.user
+    : live.lastTriggeredBy;
   return (
     <GateScreen
       gate={{
@@ -176,6 +180,8 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
           : undefined
       }
       lastOpenedAt={lastTriggeredAt}
+      lastOpenedBy={lastTriggeredBy}
+      loadOpeningHistory={readOpenings}
       historyLabel="Last triggered"
       feedbackOverride={
         signingOut

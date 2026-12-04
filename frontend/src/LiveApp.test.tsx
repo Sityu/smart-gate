@@ -23,9 +23,27 @@ let statusBody: unknown = telemetry;
 let sessionCode = 200;
 let sessionBody: unknown = session;
 const requests = vi.fn(async (path: string) =>
-  Response.json(path === '/api/v1/me' ? sessionBody : statusBody, {
-    status: path === '/api/v1/me' ? sessionCode : statusCode,
-  }),
+  Response.json(
+    path === '/api/v1/gates/mock/openings'
+      ? {
+          openings: (statusBody as typeof telemetry).lastTriggeredAt
+            ? [
+                {
+                  id: 'one',
+                  at: (statusBody as typeof telemetry).lastTriggeredAt,
+                  by: (statusBody as { lastTriggeredBy: unknown })
+                    .lastTriggeredBy,
+                },
+              ]
+            : [],
+        }
+      : path === '/api/v1/me'
+        ? sessionBody
+        : statusBody,
+    {
+      status: path === '/api/v1/me' ? sessionCode : statusCode,
+    },
+  ),
 );
 
 async function advance(ms = 0) {
@@ -127,7 +145,7 @@ it('uses the session and backend telemetry without enabling motion or inventing 
   );
 });
 
-it('signs out directly and reloads only after the session is revoked', async () => {
+it('signs out from the account menu and reloads only after the session is revoked', async () => {
   const replace = vi.fn();
   vi.stubGlobal('location', { replace });
   let finishLogout!: (response: Response) => void;
@@ -141,6 +159,7 @@ it('signs out directly and reloads only after the session is revoked', async () 
   vi.stubGlobal('fetch', fetchRequest);
   renderLive();
   await advance();
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(fetchRequest).toHaveBeenCalledWith(
     '/api/v1/auth/logout',
@@ -170,6 +189,7 @@ it('keeps the user signed in and offers retry when sign out fails', async () => 
   );
   renderLive();
   await advance();
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   await advance();
   expect(screen.getByRole('status')).toHaveTextContent(/could not sign out/i);
@@ -339,4 +359,55 @@ it('refreshes immediately on return, rechecks identity, and avoids duplicate rea
   fireEvent(document, new Event('visibilitychange'));
   await advance(30_000);
   expect(requests).toHaveBeenCalledTimes(5);
+});
+
+it.each([
+  [{ name: 'Éva', email: 'eva@example.invalid' }, 'Éva'],
+  [{ name: null, email: 'eva@example.invalid' }, 'eva@example.invalid'],
+])(
+  'shows the last opener independently of the signed-in user',
+  async (opener, label) => {
+    statusBody = {
+      ...telemetry,
+      lastTriggeredAt: '2026-12-03T13:55:00Z',
+      lastTriggeredBy: opener,
+    };
+    renderLive();
+    await advance();
+    const history = screen.getByLabelText('Last triggered');
+    fireEvent.click(history.querySelector('summary')!);
+    await advance(1);
+    expect(history).toHaveTextContent(`Opened by ${label}`);
+    expect(history.querySelector('summary')).toHaveAttribute(
+      'title',
+      expect.stringContaining(label),
+    );
+    expect(history).not.toHaveTextContent('owner@example.invalid');
+  },
+);
+
+it('keeps sign out in a dismissible account menu', async () => {
+  renderLive();
+  await advance();
+  const menu = screen.getByRole('button', { name: 'Account menu' });
+  expect(
+    screen.queryByRole('button', { name: 'Sign out' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(menu);
+  expect(menu).toHaveAttribute('aria-expanded', 'true');
+  const signOut = screen.getByRole('button', { name: 'Sign out' });
+  fireEvent.pointerDown(signOut);
+  expect(signOut).toBeVisible();
+  signOut.focus();
+  fireEvent.keyDown(signOut, { key: 'Escape' });
+  expect(menu).toHaveFocus();
+  expect(
+    screen.queryByRole('button', { name: 'Sign out' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(menu);
+  fireEvent.pointerDown(screen.getByLabelText('Device temperature'));
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
+  expect(
+    screen.queryByRole('button', { name: 'Sign out' }),
+  ).not.toBeInTheDocument();
 });

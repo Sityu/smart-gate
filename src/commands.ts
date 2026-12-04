@@ -44,4 +44,11 @@ export type CommandGateway = {
   submit: (input: CommandInput) => Promise<CommandReply>;
   command: (id: string) => Promise<Command | null>;
   history: () => Promise<Command[]>;
+  openings: () => Promise<
+    Array<{
+      id: string;
+      at: string;
+      by: { name: string | null; email: string };
+    }>
+  >;
 };

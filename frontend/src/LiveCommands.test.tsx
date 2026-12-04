@@ -169,6 +169,9 @@ it('sends one expiring opening request, tracks its ACK, and leaves partial openi
   expect(screen.getByLabelText('Last triggered')).not.toHaveTextContent(
     'Unknown',
   );
+  expect(
+    screen.getByLabelText('Last triggered').querySelector('summary'),
+  ).toHaveAttribute('title', expect.stringContaining('Opened by Owner'));
   expect(car()).toHaveAttribute('aria-busy', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   await advance(14_000);

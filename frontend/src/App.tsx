@@ -4,27 +4,44 @@ import { useGateDemo } from './useGateDemo';
 import { GateScreen } from './GateScreen';
 import type { UserDisplay } from './GateScreen';
 import LiveApp from './LiveApp';
+import type { OpeningEntry } from './api';
 
 function DemoScreen({
   scenario,
   user,
   lastOpenedAt,
+  lastOpenedBy,
+  openingHistory,
 }: {
   scenario: Scenario;
   user?: UserDisplay;
   lastOpenedAt?: string;
+  lastOpenedBy?: UserDisplay;
+  openingHistory?: OpeningEntry[];
 }) {
   const gate = useGateDemo(scenario);
-  return <GateScreen gate={gate} user={user} lastOpenedAt={lastOpenedAt} />;
+  return (
+    <GateScreen
+      gate={gate}
+      user={user}
+      lastOpenedAt={lastOpenedAt}
+      lastOpenedBy={lastOpenedBy}
+      openingHistory={openingHistory}
+    />
+  );
 }
 
 export default function App({
   user,
   lastOpenedAt,
+  lastOpenedBy,
+  openingHistory,
   mode = 'demo',
 }: {
   user?: UserDisplay;
   lastOpenedAt?: string;
+  lastOpenedBy?: UserDisplay;
+  openingHistory?: OpeningEntry[];
   mode?: 'demo' | 'live';
 }) {
   // Keep developer scenarios out of the control interface.
@@ -44,6 +61,8 @@ export default function App({
           scenario={scenario}
           user={user}
           lastOpenedAt={lastOpenedAt}
+          lastOpenedBy={lastOpenedBy}
+          openingHistory={openingHistory}
         />
       )}
     </div>

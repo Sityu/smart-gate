@@ -15,7 +15,19 @@ export default {
       readerToken: env.MOCK_READER_TOKEN,
       connect: (request) => connection().fetch(request),
       readStatus: () => connection().status(),
-      lastTriggeredAt: () => connection().lastTriggeredAt(),
+      lastTrigger: async () => {
+        const trigger = await connection().lastTrigger();
+        if (!trigger) return null;
+        return {
+          at: trigger.at,
+          by: {
+            name: await env.HOUSEHOLD_AUTH.getByName('home').nameForUser(
+              trigger.userId,
+            ),
+            email: trigger.email,
+          },
+        };
+      },
     });
     app.route('/', createBrowserApi(env));
     app.route(
@@ -30,6 +42,25 @@ export default {
         submit: (input) => connection().submit(input),
         command: (id) => connection().command(id),
         history: () => connection().history(),
+        openings: async () => {
+          const openings = await connection().openings();
+          const names = new Map(
+            await Promise.all(
+              [...new Set(openings.map((opening) => opening.userId))].map(
+                async (id) =>
+                  [
+                    id,
+                    await env.HOUSEHOLD_AUTH.getByName('home').nameForUser(id),
+                  ] as const,
+              ),
+            ),
+          );
+          return openings.map(({ id, at, userId, email }) => ({
+            id,
+            at,
+            by: { name: names.get(userId) ?? null, email },
+          }));
+        },
       }),
     );
     return app.fetch(request);

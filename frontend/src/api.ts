@@ -4,7 +4,12 @@ export type Session = {
   user: { id: string; name: string | null; email: string };
   gates: { id: string; permissions: string[] }[];
 };
-export type LiveStatus = GateTelemetry & { lastTriggeredAt: string | null };
+export type LastOpener = { name: string | null; email: string };
+export type OpeningEntry = { id: string; at: string; by: LastOpener };
+export type LiveStatus = GateTelemetry & {
+  lastTriggeredAt: string | null;
+  lastTriggeredBy?: LastOpener | null;
+};
 
 export type CommandIntent = 'full_open' | 'stop';
 export type CommandResult = {
@@ -186,8 +191,36 @@ export async function readStatus(signal: AbortSignal): Promise<LiveStatus> {
     typeof body.relayActive !== 'boolean' ||
     body.gatePosition !== 'unknown' ||
     !validDate(body.observedAt) ||
-    (body.lastTriggeredAt !== null && !validDate(body.lastTriggeredAt))
+    (body.lastTriggeredAt !== null && !validDate(body.lastTriggeredAt)) ||
+    (body.lastTriggeredBy !== undefined &&
+      body.lastTriggeredBy !== null &&
+      (!record(body.lastTriggeredBy) ||
+        typeof body.lastTriggeredBy.email !== 'string' ||
+        (body.lastTriggeredBy.name !== null &&
+          typeof body.lastTriggeredBy.name !== 'string')))
   )
     throw new ApiError(502, 'INVALID_RESPONSE');
   return body as LiveStatus;
+}
+
+export async function readOpenings(
+  signal: AbortSignal,
+): Promise<OpeningEntry[]> {
+  const body = await read('/api/v1/gates/mock/openings', signal);
+  if (
+    !record(body) ||
+    !Array.isArray(body.openings) ||
+    body.openings.length > 10 ||
+    !body.openings.every(
+      (entry) =>
+        record(entry) &&
+        typeof entry.id === 'string' &&
+        validDate(entry.at) &&
+        record(entry.by) &&
+        typeof entry.by.email === 'string' &&
+        (entry.by.name === null || typeof entry.by.name === 'string'),
+    )
+  )
+    throw new ApiError(502, 'INVALID_RESPONSE');
+  return body.openings as OpeningEntry[];
 }

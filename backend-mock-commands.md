@@ -28,13 +28,14 @@ Current permission is checked on each request and again before dispatch.
 
 ## Routes
 
-| Method | Path                            | Purpose / body                                                          |
-| ------ | ------------------------------- | ----------------------------------------------------------------------- |
-| POST   | `/api/v1/gates/mock/trigger`    | Full opening: `{ "intent": "full_open", "expiresAt": "ISO timestamp" }` |
-| POST   | `/api/v1/gates/mock/stop`       | STOP: `{ "expiresAt": "ISO timestamp" }`                                |
-| POST   | `/api/v1/gates/mock/pedestrian` | Tracked rejection: `{ "expiresAt": "ISO timestamp" }`                   |
-| GET    | `/api/v1/commands/:id`          | `{ "command": { … } }`, or 404                                          |
-| GET    | `/api/v1/gates/mock/history`    | `{ "commands": [ … ] }`, newest 50 first                                |
+| Method | Path                            | Purpose / body                                                                                      |
+| ------ | ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/gates/mock/trigger`    | Full opening: `{ "intent": "full_open", "expiresAt": "ISO timestamp" }`                             |
+| POST   | `/api/v1/gates/mock/stop`       | STOP: `{ "expiresAt": "ISO timestamp" }`                                                            |
+| POST   | `/api/v1/gates/mock/pedestrian` | Tracked rejection: `{ "expiresAt": "ISO timestamp" }`                                               |
+| GET    | `/api/v1/commands/:id`          | `{ "command": { … } }`, or 404                                                                      |
+| GET    | `/api/v1/gates/mock/openings`   | `{ "openings": [{ "id", "at", "by": { "name", "email" } }] }`, latest 10 acknowledged full openings |
+| GET    | `/api/v1/gates/mock/history`    | `{ "commands": [ … ] }`, newest 50 first                                                            |
 
 All POSTs require `Content-Type: application/json`, exact same-origin `Origin`,
 and `Idempotency-Key: <UUID>`. Browser fetch supplies Origin automatically.
@@ -239,3 +240,21 @@ software-signed passkey sessions and a simulated device. Phone-to-cloud command
 verification was pending frontend wiring at that deployment; the later owner
 confirmation is recorded above. No production browser session was bypassed or
 synthesized. Pedestrian and physical-device control remain disabled.
+
+Browser status also returns `lastTriggeredBy: { name: string | null, email: string } | null`
+from the same acknowledged opening as `lastTriggeredAt`. The name is resolved from
+the opener's current saved profile, with the recorded email as fallback. STOP,
+failed, rejected and unacknowledged commands do not change this pair. No opener is
+invented when opening history is absent. This is available only through the
+existing authenticated browser status route; developer-token telemetry is unchanged.
+
+The browser-only `GET /api/v1/gates/mock/openings` endpoint returns the latest 10
+retained acknowledged `full_open` commands, ordered by acknowledgement time (then
+insertion order), newest first. Filtering happens before the limit, so STOP,
+failed, expired and unknown outcomes cannot hide older successful requests.
+`at` is the acknowledgement timestamp; `by.name` resolves the user's current saved
+name, or null, and `by.email` is the actor email recorded with the command.
+Session/read permission is required, queries are rejected, and responses are
+`Cache-Control: no-store`. The endpoint works without device telemetry and returns
+an empty list if no qualifying history exists. It does not expose physical gate
+position or openings initiated by a remote control.
