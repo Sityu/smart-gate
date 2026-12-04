@@ -21,7 +21,7 @@ export type GateFrame = {
   phase: 'closed' | 'opening' | 'holding' | 'closing' | 'paused';
   seconds: number;
 };
-const holdMs = 40_000;
+const holdMs = 42_000;
 const closed: GateFrame = { position: 0, phase: 'closed', seconds: 0 };
 
 export function isOpenCountdown(frame: GateFrame) {
