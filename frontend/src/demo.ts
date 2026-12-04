@@ -34,9 +34,10 @@ export type GateObservation = {
 
 export const staleAfterMs = 60_000;
 export const fullTravelMs = 15_000;
+export const fullOpeningMs = 26_000;
 export const partialOpeningFraction = 0.22;
 export const demoDurationMs = {
-  start: fullTravelMs,
+  start: fullOpeningMs,
   pedestrian: fullTravelMs * partialOpeningFraction,
 };
 

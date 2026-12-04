@@ -109,9 +109,7 @@ export function useGateDemo(scenario: Scenario) {
     if (!canSimulate) return;
     if (!animation.start(nextAction)) return;
     showCommandFeedback(
-      nextAction === 'pedestrian' && !animation.canClose
-        ? 'Partial opening'
-        : 'Opening',
+      nextAction === 'pedestrian' ? 'Partial opening' : 'Opening',
     );
   }
 

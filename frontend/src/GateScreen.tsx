@@ -92,6 +92,8 @@ export function GateScreen({
       ? 'Available'
       : 'Unavailable';
   const closeNext = isOpenCountdown(gate.animation);
+  const canStartPartial =
+    (canPedestrian ?? gate.canSimulate) && gate.animation.phase === 'closed';
 
   let feedback = 'Ready to open.';
   if (gate.result === 'completed') {
@@ -229,32 +231,22 @@ export function GateScreen({
         <div className="controls-grid">
           <button
             className="control-button pedestrian-button"
-            aria-label={
-              closeNext && canPedestrian !== false
-                ? 'Close gate'
-                : 'Partial opening'
-            }
-            aria-disabled={!(canPedestrian ?? gate.canSimulate)}
+            aria-label="Partial opening"
+            aria-disabled={!canStartPartial}
             aria-busy={action === 'pedestrian'}
             aria-describedby="interaction-status"
             onClick={() => {
-              if (canPedestrian ?? gate.canSimulate)
-                gate.simulate('pedestrian');
+              if (canStartPartial) gate.simulate('pedestrian');
             }}
             title={
-              closeNext && canPedestrian !== false
-                ? 'Close gate'
-                : (pedestrianSupported ?? canPedestrian) === false
-                  ? 'Partial opening is not supported yet'
-                  : 'Partial opening'
+              (pedestrianSupported ?? canPedestrian) === false
+                ? 'Partial opening is not supported yet'
+                : 'Partial opening'
             }
           >
             <span className="control-icon">
               <FootprintsIcon />
             </span>
-            {closeNext && canPedestrian !== false && (
-              <span className="control-caption">Close gate</span>
-            )}
             {action === 'pedestrian' && (
               <span
                 className="action-progress"

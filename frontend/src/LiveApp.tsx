@@ -6,7 +6,7 @@ import { readOpenings, signOut } from './api';
 import { useGateAnimation } from './useGateAnimation';
 import type { FeedbackTone } from './GateScreen';
 
-const partialOpeningMs = 8_000;
+const partialOpeningMs = 9_500;
 
 function commandFeedback(
   entry: NonNullable<ReturnType<typeof useCommand>['entry']>,
@@ -173,13 +173,11 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     !partialOpening.unresolved &&
     stop.entry?.phase !== 'uncertain' &&
     stop.entry?.phase !== 'checking';
-  const closeNext = animation.canClose;
   const canOpen = canStart && !!live.activeGate?.capabilities.fullOpening;
   const canPartial =
     canStart &&
-    !!live.activeGate?.capabilities[
-      closeNext ? 'fullOpening' : 'partialOpening'
-    ];
+    animation.frame.phase === 'closed' &&
+    !!live.activeGate?.capabilities.partialOpening;
   const canStop =
     deviceReady &&
     !!live.activeGate?.capabilities.stop &&
@@ -201,7 +199,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     } else {
       if (action === 'pedestrian' ? !canPartial : !canOpen) return;
       if (!animation.start(action)) return;
-      const partial = action === 'pedestrian' && !closeNext;
+      const partial = action === 'pedestrian';
       const commandIntent = partial ? 'pedestrian' : 'full_open';
       setLastOpening(commandIntent);
       setLastIntent(commandIntent);

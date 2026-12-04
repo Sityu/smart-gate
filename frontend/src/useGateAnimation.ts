@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fullTravelMs, partialOpeningFraction } from './demo';
+import { fullOpeningMs, fullTravelMs, partialOpeningFraction } from './demo';
 
 type Action = 'start' | 'pedestrian';
 type Cycle = {
@@ -16,7 +16,7 @@ export type GateFrame = {
   phase: 'closed' | 'opening' | 'holding' | 'closing' | 'paused';
   seconds: number;
 };
-const holdMs = 20_000;
+const holdMs = 40_000;
 const closed: GateFrame = { position: 0, phase: 'closed', seconds: 0 };
 
 export function isOpenCountdown(frame: GateFrame) {
@@ -90,6 +90,7 @@ export function useGateAnimation({
     (action: Action) => {
       const startedAt = Date.now();
       const current = cycle ? frameAt(cycle, pausedAt ?? startedAt) : closed;
+      if (action === 'pedestrian' && current.phase !== 'closed') return false;
       // A throttled tab may still show the countdown after closing has started.
       if (canClose && !isOpenCountdown(current)) {
         setNow(startedAt);
@@ -99,7 +100,7 @@ export function useGateAnimation({
       const travelMs =
         action === 'pedestrian'
           ? partialOpeningMs / partialOpeningFraction
-          : fullTravelMs;
+          : fullOpeningMs;
       const duration = Math.abs(target - current.position) * travelMs;
       if (cycle && isOpenCountdown(current)) {
         setCycle({ ...cycle, paused: false, closingAt: startedAt });

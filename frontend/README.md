@@ -31,27 +31,27 @@ and real Shelly mode retain disabled controls.
 
 Full opening posts to `/api/v1/gates/main/trigger`, on-foot opening to
 `/api/v1/gates/main/pedestrian`, and STOP to `/api/v1/gates/main/stop`.
-Partial opening sends only `expiresAt`; its live illustration takes eight seconds
+Partial opening sends only `expiresAt`; its live illustration takes 9.5 seconds
 to reflect the simulator's pulse sequence. Acknowledgement confirms acceptance of
 that sequence, not physical gate movement. STOP interrupts it through the existing
 STOP endpoint. During the completed-opening hold or after a successful pause,
-either opening button sends a single
-full-opening pulse to close, rather than starting another partial sequence.
+the car button sends a single full-opening pulse to close. The on-foot button stays
+disabled until the illustration is closed, preventing another partial sequence.
 The standalone demo keeps its existing 3.3-second partial illustration.
 Every deliberate action gets a UUID idempotency key and a 15-second dispatch
 expiry. The backend returns the terminal outcome in the original POST response,
 so normal commands need no result polling. A pending duplicate or restored command
 is queried once per second while visible, without overlapping reads.
 Both opening controls stay disabled during opening and closing. During the
-20-second hold, both become closing controls once the opening request is acknowledged.
-Closing requires the full-opening capability, including when using the on-foot button.
+40-second hold, the car button becomes a closing control once the opening request is
+acknowledged. Closing requires the full-opening capability; on-foot remains disabled.
 STOP stays available during this cycle with fresh online status and
 control permission. While opening or closing, it pauses the illustration and
-releases the opening controls and starts a fresh 20-second countdown, then closes
-from the paused position. Pressing either opening control during that countdown closes immediately
+enables car closing and starts a fresh 40-second countdown, then closes
+from the paused position. Pressing the car control during that countdown closes immediately
 instead of opening further.
 Only after opening finishes,
-during the 20-second hold, it starts closing immediately; opening controls remain
+during the 40-second hold, it starts closing immediately; opening controls remain
 locked until closing finishes or is paused. A rejected STOP restores the previous timeline so
 it can be tried again explicitly. Backend busy/relay-active rejections are never
 queued or retried automatically. This UI state cannot detect motion started
@@ -180,16 +180,16 @@ commands build and serve the combined frontend and backend.
   disable animations.
 - Both buttons work after the simulated status loads. These are browser timers,
   not device commands; they never claim physical motion. Full opening takes
-  fifteen seconds and the 22% partial opening takes 3.3 seconds, followed by a
-  20-second hold and closing at the same sliding speed. Repeated taps are
+  26 seconds and the 22% partial opening takes 3.3 seconds, followed by a
+  40-second hold. Full closing takes 15 seconds; partial closing scales with the distance. Repeated taps are
   ignored during movement, while keyboard focus stays on the pressed button.
-  Either control closes immediately during the hold; both open normally again
+  The car control closes immediately during the hold; both open normally again
   once the illustration closes.
 - **STOP** remains available throughout the cycle while the device has a fresh
   online observation. During movement it pauses the illustration and immediately
-  enables the opening controls, with a new 20-second countdown before closing
+  enables car closing, with a new 40-second countdown before closing
   from that position. After opening is complete, pressing STOP during
-  the 20-second hold starts closing immediately. This preview never sends hardware commands or
+  the 40-second hold starts closing immediately. This preview never sends hardware commands or
   claims that the real gate stopped.
 - Developer scenarios are available through URLs, without extra screen controls:
   `/?scenario=loading`, `stale`, `offline`, `unauthorized`, `busy`, `timeout` or
@@ -228,16 +228,17 @@ commands build and serve the combined frontend and backend.
 - Opening history is fetched on tap; there is no persistent browser cache.
 
 The gate countdown appears only above the illustration. During the open or paused
-countdown, control captions, tooltips and accessible names say **Close gate**.
+countdown, the car control caption, tooltip and accessible name say **Close gate**.
+The on-foot control remains disabled and keeps its **Partial opening** accessible name.
 Healthy service status is hidden while service errors remain
 visible. Icons replace the former On foot and By car headings.
 
 ## Code boundaries
 
-The sliding-gate illustration opens to 22% in 3.3 seconds or fully in 15 seconds,
-holds for 20 seconds, then slides closed over the same opening duration. STOP
-pauses movement for 20 seconds, or closes immediately when pressed during the completed-opening hold;
-either opening control closes during the hold or from the paused position, and opens normally again
+The sliding-gate illustration opens to 22% in 3.3 seconds or fully in 26 seconds,
+holds for 40 seconds, then slides closed (15 seconds for the full travel). STOP
+pauses movement for 40 seconds, or closes immediately when pressed during the completed-opening hold;
+the car control closes during the hold or from the paused position. Both controls open normally again
 once the illustration has closed. This is only an
 animation: it does not report physical position or send an automatic close request.
 Reduced-motion settings show static phase changes instead of sliding movement.
@@ -300,7 +301,7 @@ the current user's name in the header hover hint immediately. Tapping outside or
 pressing Escape dismisses the popup.
 
 Opening controls use slightly larger icons without the normal Partial/Full opening
-captions. **Close gate** captions, accessible names and hover hints appear during
+captions. A **Close gate** caption, accessible name and hover hint appear on the car control during
 the open or paused countdown to make the changed action clear.
 
 The header uses larger status text and icons. A 48px hamburger-menu target sits beside

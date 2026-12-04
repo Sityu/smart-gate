@@ -164,7 +164,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('sends a single partial-opening request, shows its acknowledgement and keeps STOP available for the eight-second sequence', async () => {
+it('sends a single partial-opening request, shows its acknowledgement and keeps STOP available for the 9.5-second sequence', async () => {
   render(<App mode="live" />);
   await advance();
   const foot = () => screen.getByRole('button', { name: /partial opening/i });
@@ -191,7 +191,7 @@ it('sends a single partial-opening request, shows its acknowledgement and keeps 
     /partial opening request acknowledged/i,
   );
   expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
-  await advance(3_000);
+  await advance(3_750);
   expect(
     Number(
       screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
@@ -333,10 +333,39 @@ it('disables resubmission when partial-opening capability is revoked after a los
 });
 
 it.each([
-  ['Partial opening', 8_000, 0, 0.22],
-  ['Partial opening', 8_000, 1, 0.22],
-  ['Full opening', 15_000, 0, 1],
-  ['Full opening', 15_000, 1, 1],
+  ['Partial opening', 9_500, false],
+  ['Full opening', 26_000, false],
+  ['Partial opening', 2_000, true],
+  ['Full opening', 2_000, true],
+] as const)(
+  'blocks on-foot closing after %s at %sms (paused: %s)',
+  async (name, duration, paused) => {
+    render(<App mode="live" />);
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name }));
+    await advance();
+    await advance(duration);
+    if (paused) {
+      fireEvent.click(stop());
+      await advance();
+    }
+    const partial = screen.getByRole('button', { name: 'Partial opening' });
+    expect(partial).toHaveAttribute('aria-disabled', 'true');
+    expect(partial).not.toHaveTextContent('Close gate');
+    const requestCount = posted.length;
+    fireEvent.click(partial);
+    await advance();
+    expect(posted).toHaveLength(requestCount);
+    expect(car()).toHaveAttribute('aria-disabled', 'false');
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      /closes in/i,
+    );
+  },
+);
+
+it.each([
+  ['Partial opening', 9_500, 0, 0.22],
+  ['Full opening', 26_000, 0, 1],
 ] as const)(
   'closes completed %s after %sms using control %s with one pulse',
   async (name, duration, closingIndex, target) => {
@@ -348,13 +377,15 @@ it.each([
     expect(car()).toHaveAttribute('aria-disabled', 'true');
     await advance(1);
     const controls = screen.getAllByRole('button', { name: 'Close gate' });
-    expect(controls).toHaveLength(2);
+    expect(controls).toHaveLength(1);
+    const partial = screen.getByRole('button', { name: 'Partial opening' });
+    expect(partial).toHaveAttribute('aria-disabled', 'true');
     controls.forEach((control) =>
       expect(control).toHaveAttribute('aria-disabled', 'false'),
     );
     fireEvent.click(controls[closingIndex]);
     fireEvent.click(controls[closingIndex]);
-    fireEvent.click(controls[1 - closingIndex]);
+    fireEvent.click(partial);
     await advance();
     expect(posted).toHaveLength(2);
     expect(posted[1].path).toBe('/api/v1/gates/main/trigger');
@@ -376,7 +407,7 @@ it.each([
     ).toBeCloseTo(target / 2);
     await advance(target * 7_500);
     expect(car()).toHaveAttribute('aria-disabled', 'false');
-    await advance(20_000);
+    await advance(40_000);
     expect(posted).toHaveLength(2);
     expect(
       Number(
@@ -391,7 +422,7 @@ it('keeps countdown closing disabled until the opening request is acknowledged',
   render(<App mode="live" />);
   await advance();
   fireEvent.click(car());
-  await advance(15_000);
+  await advance(26_000);
   expect(car()).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(car());
   expect(posted).toHaveLength(1);
@@ -405,16 +436,18 @@ it('does not send a closing pulse after the countdown elapsed before the UI refr
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(15_000);
+  await advance(26_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
-  vi.setSystemTime(Date.now() + 20_000);
+  // Renew telemetry before jumping past the closing boundary without a render.
+  await advance(30_000);
+  vi.setSystemTime(Date.now() + 10_000);
   fireEvent.click(car());
   await advance();
   expect(posted).toHaveLength(1);
   expect(car()).toHaveAttribute('aria-disabled', 'true');
 });
 
-it('uses a single full-opening pulse when the on-foot control closes a paused gate', async () => {
+it('keeps on-foot disabled while the car control closes a paused partial opening', async () => {
   render(<App mode="live" />);
   await advance();
   fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
@@ -423,7 +456,9 @@ it('uses a single full-opening pulse when the on-foot control closes a paused ga
   fireEvent.click(stop());
   await advance();
   await advance(1_000);
-  fireEvent.click(screen.getAllByRole('button', { name: 'Close gate' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Partial opening' }));
+  expect(posted).toHaveLength(2);
+  fireEvent.click(car());
   await advance();
   expect(posted).toHaveLength(3);
   expect(posted[2].path).toBe('/api/v1/gates/main/trigger');
@@ -627,7 +662,7 @@ it('keeps opening blocked while an uncertain STOP request is being checked', asy
   await advance();
 });
 
-it('tracks an expiring opening request and lets both controls close even without partial-opening support', async () => {
+it('tracks an expiring opening request and keeps partial opening disabled when unsupported', async () => {
   partialSupported = false;
   render(<App mode="live" />);
   await advance();
@@ -660,20 +695,20 @@ it('tracks an expiring opening request and lets both controls close even without
   ).toHaveAttribute('title', expect.stringContaining('Opened by Owner'));
   expect(car()).toHaveAttribute('aria-busy', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(14_000);
+  await advance(25_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
-  expect(pedestrian).toHaveAttribute('aria-disabled', 'false');
-  expect(pedestrian).toHaveAccessibleName('Close gate');
-  expect(pedestrian).toHaveAttribute('title', 'Close gate');
+  expect(pedestrian).toHaveAttribute('aria-disabled', 'true');
+  expect(pedestrian).toHaveAccessibleName('Partial opening');
+  expect(pedestrian).not.toHaveTextContent('Close gate');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   expect(posted).toHaveLength(1);
   expect(screen.getByRole('status')).not.toHaveTextContent(
     /gate opened|gate stopped/i,
   );
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-    /closes in 20s/i,
+    /closes in 40s/i,
   );
-  await advance(34_900);
+  await advance(54_900);
   expect(car()).toHaveAttribute('aria-disabled', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   fireEvent.click(car());
@@ -740,10 +775,10 @@ it('shows tracked busy rejections without retrying STOP', async () => {
   expect(screen.getByRole('status')).toHaveTextContent(/busy/i);
   expect(posted).toHaveLength(2);
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(9_000);
+  await advance(20_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   expect(car()).toHaveAttribute('aria-disabled', 'false');
-  await advance(35_000);
+  await advance(55_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
 });
 
@@ -794,7 +829,7 @@ it('pauses command polling while hidden and keeps unknown outcomes distinct from
   expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
 });
 
-it.each([3_000, 35_000])(
+it.each([3_000, 66_000])(
   'pauses movement and sends STOP at %sms',
   async (elapsed) => {
     render(<App mode="live" />);
@@ -814,9 +849,9 @@ it.each([3_000, 35_000])(
       .getByTestId('sliding-gate-leaf')
       .getAttribute('data-position');
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-      /closes in 20s/i,
+      /closes in 40s/i,
     );
-    await advance(19_900);
+    await advance(39_900);
     expect(screen.getByTestId('sliding-gate-leaf')).toHaveAttribute(
       'data-position',
       position,
@@ -826,7 +861,7 @@ it.each([3_000, 35_000])(
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
       /closing/i,
     );
-    await advance(Number(position) * 15_000);
+    await advance(Math.ceil(Number(position) * 15_000));
     expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
       transform: 'translateX(0px)',
     });
@@ -841,7 +876,7 @@ it('uses the existing STOP request to close early during the open hold', async (
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(16_000);
+  await advance(27_000);
   fireEvent.click(stop());
   await advance();
   expect(posted).toHaveLength(2);
@@ -870,16 +905,16 @@ it('restores the original hold when the early-close STOP request is rejected', a
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(16_000);
+  await advance(27_000);
   replyStatus = 409;
   fireEvent.click(stop());
   await advance();
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-    /closes in 19s/i,
+    /closes in 39s/i,
   );
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(34_000);
+  await advance(54_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
     transform: 'translateX(0px)',
@@ -892,7 +927,7 @@ it('closes the paused gate when By car is pressed again and sends one deliberate
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(1_000);
+  await advance(2_600);
   fireEvent.click(stop());
   await advance();
   await advance(1_000);
@@ -905,17 +940,17 @@ it('closes the paused gate when By car is pressed again and sends one deliberate
   );
   expect(car()).toHaveAttribute('aria-disabled', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(500);
+  await advance(750);
   expect(
     Number(
       screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
     ),
-  ).toBeCloseTo(1 / 30);
-  await advance(500);
+  ).toBeCloseTo(0.05);
+  await advance(750);
   expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
     transform: 'translateX(0px)',
   });
   expect(car()).toHaveAttribute('aria-disabled', 'false');
-  await advance(20_000);
+  await advance(40_000);
   expect(posted).toHaveLength(3);
 });
