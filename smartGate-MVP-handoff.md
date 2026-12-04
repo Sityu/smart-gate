@@ -1,7 +1,7 @@
 # smartGate — MVP project handoff
 
 **Status:** Local gate control was reported working; the Shelly is now disconnected. M1 backend is deployed. M2 native-RPC credential verification and cloud connectivity are verified with a mock; real-device export and native outbound WSS remain pending. Invite-only passkey authentication is deployed and phone-verified. Mock-only full-opening and dedicated STOP endpoints, durable command tracking/history and explicit control grants are deployed in version `d9de6285-ef05-44e1-9c4a-cccdf36d5499`; see [the command contract](backend-mock-commands.md). Pedestrian requests are tracked but rejected until script/cancellation capabilities are verified. All 109 backend tests and 49 frontend tests pass. The owner confirmed phone-to-cloud mock opening acknowledgement but reported roughly three seconds of delay. Commands now return the terminal outcome in the original HTTP response, removing normal-path polling; both enrolled household accounts now have owner-confirmed working mock controls. Post-update phone latency has not been measured. The last verified GitHub CI run covers the earlier foundation. Deployment runs locally; no credentials may be uploaded to GitHub.\
-**Roadmap date:** 2026-12-03  
+**Roadmap date:** 2026-12-04\
 **Next task:** Verify phone acknowledgement latency after the direct-response update; frontend controls are connected in the separate chat. Resume M2 with real-device export and native WSS feasibility when the Shelly is reconnected; use the cloud mock meanwhile.\
 **Primary delivery target:** M3 — secure remote control through our own backend API, before any React frontend.
 
@@ -224,6 +224,7 @@ by the documented interface and explicit pending hardware checks.
 | M4 | Invitation-only shared access | v0.4.0 | Both users independently authenticated |
 | M5 | Mobile PWA | v0.5.0 | Both phones use the app |
 | M6 | Hardening and MVP release | v1.0.0 | Validated reliability, safety and cost |
+| M7 | Arrival-triggered full-opening prompt | Post-MVP; version TBD | Deferred; phone automation + existing web app, explicit confirmation |
 
 M1 → M2 → M3 is the backend critical path. Owner update (2026-12-03): frontend work may now proceed in a separate chat using simulated data, while backend development continues in the original chat. This supersedes the earlier prohibition on React work before remote control. See [the frontend handoff](smartGate-frontend-handoff.md) for scope and coordination. Basic authentication and authorization remain mandatory before any remote motion command in M3; M4 extends this to both users and the complete invite/passkey experience. Hardware and safety checks run in parallel and gate live motion tests.
 
@@ -409,6 +410,22 @@ Planned roles: owner has control, status, history and local-CLI access administr
 - [ ] Complete electrical and mechanical safety validation and document operating limits, recovery, rollback and installation.
 
 **Done:** stable household MVP within validated operating conditions and zero recurring cloud cost. Unattended remote operation is not part of acceptance unless separately validated with appropriate safety safeguards.
+
+### M7 — Arrival-triggered full-opening prompt (deferred)
+
+**Owner decision (2026-12-04):** Record for a later milestone; no implementation now.
+
+**Goal:** when approaching home by car, the phone prompts the user to open the gate fully, using phone automation and the existing web app. No custom native app is planned.
+
+- [ ] Confirm phone OS and available car connection (Bluetooth, Android Auto or CarPlay); choose supported automation tools and verify their limitations.
+- [ ] Detect arrival near home on the phone, combined with car connection where supported. Keep location detection on the phone; the backend does not need continuous location tracking.
+- [ ] Prompt once per arrival, with a cooldown to avoid repeated prompts. Validate geofence accuracy, background operation, notification permissions and locked-phone behavior on the actual phone.
+- [ ] Open the existing app from the automation. The simplest version uses the existing full-opening control; an optional arrival confirmation screen belongs in the UI chat. Do not promise forced foreground launch or opening the installed PWA instead of a browser.
+- [ ] Require explicit user confirmation before sending the existing authenticated full-opening command. Merely opening a URL must never move the gate.
+- [ ] Keep credentials out of automation links. Preserve passkey sign-in when the session expires and existing server-side gate-control authorization.
+- [ ] Verify cancellation, denied/revoked access, device offline and repeated arrival events. Do not queue an opening for later or automatically retry an uncertain command.
+
+**Exit outcome:** on the owner's phone, arriving by car produces a useful prompt, confirmation uses the existing control API, and ignoring or cancelling the prompt causes no gate command. Platform limitations and setup steps are documented. Backend changes are needed only if a verified integration requirement emerges.
 
 ## 6. Proposed API contract
 
