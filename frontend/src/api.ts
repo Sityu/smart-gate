@@ -84,6 +84,12 @@ export async function requestCommand(
   const command = record(body) ? body.command : undefined;
   if (
     record(command) &&
+    (command.gateId !== request.device ||
+      command.simulated !== (request.device === 'mock'))
+  )
+    throw new ApiError(502, 'SOURCE_MISMATCH');
+  if (
+    record(command) &&
     typeof command.id === 'string' &&
     /^[a-f0-9-]{36}$/i.test(command.id) &&
     (!id || command.id === id) &&
@@ -213,9 +219,12 @@ export async function readStatus(
 ): Promise<LiveStatus> {
   const body = await read('/api/v1/gates/main/status', signal);
   if (
+    record(body) &&
+    (body.id !== gate.device || body.simulated !== gate.simulated)
+  )
+    throw new ApiError(502, 'SOURCE_MISMATCH');
+  if (
     !record(body) ||
-    body.id !== gate.device ||
-    body.simulated !== gate.simulated ||
     typeof body.online !== 'boolean' ||
     typeof body.firmware !== 'string' ||
     typeof body.temperature !== 'number' ||

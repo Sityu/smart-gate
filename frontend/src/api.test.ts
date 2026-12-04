@@ -55,6 +55,6 @@ it.each([
     );
     await expect(
       readStatus(new AbortController().signal, mockGate),
-    ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    ).rejects.toMatchObject({ code: 'SOURCE_MISMATCH' });
   },
 );

@@ -34,15 +34,18 @@ Full opening posts to `/api/v1/gates/main/trigger`, on-foot opening to
 Partial opening sends only `expiresAt`; its live illustration takes eight seconds
 to reflect the simulator's pulse sequence. Acknowledgement confirms acceptance of
 that sequence, not physical gate movement. STOP interrupts it through the existing
-STOP endpoint. After a successful pause, either opening button sends a single
+STOP endpoint. During the completed-opening hold or after a successful pause,
+either opening button sends a single
 full-opening pulse to close, rather than starting another partial sequence.
 The standalone demo keeps its existing 3.3-second partial illustration.
 Every deliberate action gets a UUID idempotency key and a 15-second dispatch
 expiry. The backend returns the terminal outcome in the original POST response,
 so normal commands need no result polling. A pending duplicate or restored command
 is queried once per second while visible, without overlapping reads.
-Both opening controls stay disabled throughout opening, the 20-second hold, and
-closing. STOP stays available during this cycle with fresh online status and
+Both opening controls stay disabled during opening and closing. During the
+20-second hold, both become closing controls once the opening request is acknowledged.
+Closing requires the full-opening capability, including when using the on-foot button.
+STOP stays available during this cycle with fresh online status and
 control permission. While opening or closing, it pauses the illustration and
 releases the opening controls and starts a fresh 20-second countdown, then closes
 from the paused position. Pressing either opening control during that countdown closes immediately
@@ -84,6 +87,12 @@ message four seconds later, entirely from local timers without API requests.
 
 Reads have a 10-second timeout, never overlap, normally refresh every 30
 seconds, pause while hidden, and back off failures to 60 then 120 seconds.
+Each refresh revalidates session discovery before status, including while the
+page remains visible. A mismatched status source clears old telemetry and triggers
+one immediate rediscovery; persistent mismatches back off. A mismatched command
+reply also refreshes discovery without resending the command. User or device
+changes reset the illustration and abort old history reads. Saved requests stay
+bound to their original user and device, including when returning to mock mode.
 Returning to the app (visibility, focus, or a cached back/forward navigation) or
 regaining a connection immediately rechecks both session and device, bypassing
 the polling delay. Leaving the app cancels unfinished status/session reads, and
@@ -173,8 +182,9 @@ commands build and serve the combined frontend and backend.
   not device commands; they never claim physical motion. Full opening takes
   fifteen seconds and the 22% partial opening takes 3.3 seconds, followed by a
   20-second hold and closing at the same sliding speed. Repeated taps are
-  ignored throughout the cycle, while keyboard focus stays on the pressed button.
-  The opening controls become available once the illustration closes.
+  ignored during movement, while keyboard focus stays on the pressed button.
+  Either control closes immediately during the hold; both open normally again
+  once the illustration closes.
 - **STOP** remains available throughout the cycle while the device has a fresh
   online observation. During movement it pauses the illustration and immediately
   enables the opening controls, with a new 20-second countdown before closing
@@ -217,8 +227,9 @@ commands build and serve the combined frontend and backend.
   the demo only. Connected mode uses the authenticated session instead.
 - Opening history is fetched on tap; there is no persistent browser cache.
 
-The gate countdown appears only beneath the illustration. Paused controls show
-**Close gate**, and healthy service status is hidden while service errors remain
+The gate countdown appears only above the illustration. During the open or paused
+countdown, control captions, tooltips and accessible names say **Close gate**.
+Healthy service status is hidden while service errors remain
 visible. Icons replace the former On foot and By car headings.
 
 ## Code boundaries
@@ -226,7 +237,7 @@ visible. Icons replace the former On foot and By car headings.
 The sliding-gate illustration opens to 22% in 3.3 seconds or fully in 15 seconds,
 holds for 20 seconds, then slides closed over the same opening duration. STOP
 pauses movement for 20 seconds, or closes immediately when pressed during the completed-opening hold;
-either opening control closes from the paused position, and opens normally again
+either opening control closes during the hold or from the paused position, and opens normally again
 once the illustration has closed. This is only an
 animation: it does not report physical position or send an automatic close request.
 Reduced-motion settings show static phase changes instead of sliding movement.
@@ -289,8 +300,8 @@ the current user's name in the header hover hint immediately. Tapping outside or
 pressing Escape dismisses the popup.
 
 Opening controls use slightly larger icons without the normal Partial/Full opening
-captions. Accessible names and hover hints remain. After a pause, **Close gate**
-stays visible to clarify the changed action.
+captions. **Close gate** captions, accessible names and hover hints appear during
+the open or paused countdown to make the changed action clear.
 
 The header uses larger status text and icons. A 48px hamburger-menu target sits beside
 the signed-in name in the top-right corner. The menu shows the full name/email and

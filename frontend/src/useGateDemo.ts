@@ -91,7 +91,7 @@ export function useGateDemo(scenario: Scenario) {
     !!observation?.telemetry &&
     !observation.issue &&
     observation.device === 'online';
-  const canSimulate = deviceReady && !animation.active;
+  const canSimulate = deviceReady && (!animation.active || animation.canClose);
 
   function simulate(nextAction: DemoAction, intent: 'open' | 'stop' = 'open') {
     if (
@@ -107,9 +107,11 @@ export function useGateDemo(scenario: Scenario) {
       return;
     }
     if (!canSimulate) return;
-    animation.start(nextAction);
+    if (!animation.start(nextAction)) return;
     showCommandFeedback(
-      nextAction === 'pedestrian' ? 'Partial opening' : 'Opening',
+      nextAction === 'pedestrian' && !animation.canClose
+        ? 'Partial opening'
+        : 'Opening',
     );
   }
 

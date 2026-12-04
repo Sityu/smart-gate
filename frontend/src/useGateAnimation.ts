@@ -19,6 +19,12 @@ export type GateFrame = {
 const holdMs = 20_000;
 const closed: GateFrame = { position: 0, phase: 'closed', seconds: 0 };
 
+export function isOpenCountdown(frame: GateFrame) {
+  return (
+    (frame.phase === 'holding' || frame.phase === 'paused') && frame.seconds > 0
+  );
+}
+
 function frameAt(cycle: Cycle, now: number): GateFrame {
   const elapsed = Math.max(0, now - cycle.startedAt);
   if (elapsed < cycle.duration)
@@ -55,6 +61,7 @@ export function useGateAnimation({
   const frame: GateFrame =
     pausedAt !== null ? { ...progress, phase: 'paused', seconds: 0 } : progress;
   const active = frame.phase !== 'closed' && frame.phase !== 'paused';
+  const canClose = isOpenCountdown(frame);
 
   useEffect(() => {
     if (!cycle || pausedAt !== null) return;
@@ -79,31 +86,40 @@ export function useGateAnimation({
     };
   }, [cycle, pausedAt]);
 
-  function start(action: Action) {
-    const startedAt = Date.now();
-    const current = cycle ? frameAt(cycle, pausedAt ?? startedAt) : closed;
-    const target = action === 'start' ? 1 : partialOpeningFraction;
-    const travelMs =
-      action === 'pedestrian'
-        ? partialOpeningMs / partialOpeningFraction
-        : fullTravelMs;
-    const duration = Math.abs(target - current.position) * travelMs;
-    if (cycle && current.phase === 'paused') {
-      setCycle({ ...cycle, paused: false, closingAt: startedAt });
-    } else {
-      setCycle({
-        action,
-        startedAt,
-        duration,
-        closingAt: startedAt + duration + holdMs,
-        from: current.position,
-        target,
-      });
-    }
-    setPausedAt(null);
-    beforeStop.current = null;
-    setNow(startedAt);
-  }
+  const start = useCallback(
+    (action: Action) => {
+      const startedAt = Date.now();
+      const current = cycle ? frameAt(cycle, pausedAt ?? startedAt) : closed;
+      // A throttled tab may still show the countdown after closing has started.
+      if (canClose && !isOpenCountdown(current)) {
+        setNow(startedAt);
+        return false;
+      }
+      const target = action === 'start' ? 1 : partialOpeningFraction;
+      const travelMs =
+        action === 'pedestrian'
+          ? partialOpeningMs / partialOpeningFraction
+          : fullTravelMs;
+      const duration = Math.abs(target - current.position) * travelMs;
+      if (cycle && isOpenCountdown(current)) {
+        setCycle({ ...cycle, paused: false, closingAt: startedAt });
+      } else {
+        setCycle({
+          action,
+          startedAt,
+          duration,
+          closingAt: startedAt + duration + holdMs,
+          from: current.position,
+          target,
+        });
+      }
+      setPausedAt(null);
+      beforeStop.current = null;
+      setNow(startedAt);
+      return true;
+    },
+    [cycle, canClose, partialOpeningMs, pausedAt],
+  );
   const stop = useCallback(() => setPausedAt(Date.now()), []);
   function pressStop() {
     if (!cycle || !active) return;
@@ -136,6 +152,7 @@ export function useGateAnimation({
   return {
     frame,
     active,
+    canClose,
     action: frame.phase === 'opening' && cycle ? cycle.action : null,
     completed: !!cycle && frame.phase === 'closed',
     endsAt: cycle ? cycle.closingAt + cycle.target * fullTravelMs : 0,

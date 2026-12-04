@@ -20,6 +20,13 @@ const telemetry = {
   observedAt: '2026-12-03T14:00:00Z',
   lastTriggeredAt: null,
 };
+const shellyGate = {
+  ...mockGate,
+  device: 'shelly',
+  simulated: false,
+  permissions: ['read'],
+  capabilities: { fullOpening: false, stop: false, partialOpening: false },
+};
 let statusCode = 200;
 let statusBody: unknown = telemetry;
 let sessionCode = 200;
@@ -69,6 +76,177 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it.each([false, true])(
+  'refreshes discovery while visible when switching to Shelly (offline: %s)',
+  async (offline) => {
+    renderLive();
+    await advance();
+    sessionBody = { ...session, activeGate: shellyGate };
+    statusCode = offline ? 503 : 200;
+    statusBody = offline
+      ? { error: 'DEVICE_OFFLINE' }
+      : {
+          ...telemetry,
+          id: 'shelly',
+          simulated: false,
+          temperature: 26.4,
+          observedAt: new Date().toISOString(),
+        };
+    await advance(30_000);
+    expect(screen.getByTestId('device-status')).toHaveTextContent(
+      offline ? 'Device offline' : 'Device online',
+    );
+    expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+      offline ? 'Unavailable' : '26.4 °C',
+    );
+    screen
+      .getAllByRole('button', { name: /partial opening|full opening|STOP/i })
+      .forEach((button) =>
+        expect(button).toHaveAttribute('aria-disabled', 'true'),
+      );
+    expect(
+      requests.mock.calls.filter(([path]) => path === '/api/v1/me'),
+    ).toHaveLength(2);
+  },
+);
+
+it('rediscovers immediately when status changes source after the session read', async () => {
+  renderLive();
+  await advance();
+  statusBody = {
+    ...telemetry,
+    id: 'shelly',
+    simulated: false,
+    temperature: 26.4,
+  };
+  sessionBody = { ...session, activeGate: shellyGate };
+  requests.mockImplementationOnce(async () => Response.json(session));
+  await advance(30_001);
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '26.4 °C',
+  );
+  expect(screen.getByTestId('device-status')).toHaveTextContent(
+    'Device online',
+  );
+  expect(
+    requests.mock.calls.filter(([path]) => path === '/api/v1/me'),
+  ).toHaveLength(3);
+});
+
+it('backs off persistent source mismatches and clears old source data', async () => {
+  renderLive();
+  await advance();
+  statusBody = { ...telemetry, id: 'shelly', simulated: false };
+  await advance(31_000);
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    'Unavailable',
+  );
+  expect(screen.getByRole('button', { name: /full opening/i })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  expect(
+    requests.mock.calls.filter(([path]) => path === '/api/v1/me'),
+  ).toHaveLength(3);
+  const count = requests.mock.calls.length;
+  await advance(30_000);
+  expect(requests).toHaveBeenCalledTimes(count);
+});
+
+it('revokes control permission on a normal visible-page refresh', async () => {
+  sessionBody = { ...session, activeGate: mockGate };
+  renderLive();
+  await advance();
+  expect(screen.getByRole('button', { name: /full opening/i })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
+  sessionBody = session;
+  await advance(30_000);
+  expect(screen.getByRole('button', { name: /full opening/i })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+});
+
+it('clears the previous user telemetry while loading status for a new identity', async () => {
+  renderLive();
+  await advance();
+  sessionBody = {
+    ...session,
+    user: { id: 'user-2', name: 'New user', email: 'new@example.invalid' },
+  };
+  requests.mockImplementation(async (path) =>
+    path === '/api/v1/me' ? respond(path) : new Promise(() => {}),
+  );
+  fireEvent(window, new Event('focus'));
+  await advance();
+  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent('New user');
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    'Unavailable',
+  );
+});
+
+it('clears and aborts old history on a device switch and reads history for the new source', async () => {
+  statusBody = {
+    ...telemetry,
+    lastTriggeredAt: '2026-12-03T13:55:00Z',
+    lastTriggeredBy: { name: 'Old opener', email: 'old@example.invalid' },
+  };
+  let finishOldHistory!: (response: Response) => void;
+  let historySignal: AbortSignal | undefined;
+  let historyReads = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((path: string, options: RequestInit = {}) => {
+      if (path.endsWith('/openings')) {
+        historyReads++;
+        if (historyReads === 1) {
+          historySignal = options.signal ?? undefined;
+          return new Promise<Response>((resolve) => {
+            finishOldHistory = resolve;
+          });
+        }
+      }
+      return respond(path);
+    }),
+  );
+  renderLive();
+  await advance();
+  fireEvent.click(
+    screen.getByLabelText('Last triggered').querySelector('summary')!,
+  );
+  await advance(1);
+  expect(historyReads).toBe(1);
+  sessionBody = { ...session, activeGate: shellyGate };
+  statusBody = { ...telemetry, id: 'shelly', simulated: false };
+  fireEvent(window, new Event('focus'));
+  await advance();
+  expect(historySignal?.aborted).toBe(true);
+  expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
+  await act(async () =>
+    finishOldHistory(
+      Response.json({
+        openings: [
+          {
+            id: 'old',
+            at: '2026-12-03T13:55:00Z',
+            by: { name: 'Old opener', email: 'old@example.invalid' },
+          },
+        ],
+      }),
+    ),
+  );
+  fireEvent.click(
+    screen.getByLabelText('Last triggered').querySelector('summary')!,
+  );
+  await advance(1);
+  expect(historyReads).toBe(2);
+  expect(screen.getByLabelText('Recent openings')).not.toHaveTextContent(
+    'Old opener',
+  );
 });
 
 it('does not overlap a pending read and aborts it on unmount', async () => {
@@ -226,6 +404,9 @@ it('does not request status without the mock read permission', async () => {
 
 it.each([
   [503, 'DEVICE_OFFLINE', /Device offline/, /Available/],
+  [503, 'RPC_BUSY', /Status unknown/, /Available/],
+  [503, 'DEVICE_NOT_CONFIGURED', /Status unknown/, /Unavailable/],
+  [503, 'MOCK_NOT_CONFIGURED', /Status unknown/, /Unavailable/],
   [503, 'AUTH_UNAVAILABLE', /Status unknown/, /Unavailable/],
   [504, 'RPC_TIMEOUT', /Status unknown/, /Available/],
 ])(
@@ -262,7 +443,7 @@ it('refreshes no sooner than 30 seconds and stops after session expiry', async (
     'Unavailable',
   );
   await advance(120_000);
-  expect(requests).toHaveBeenCalledTimes(3);
+  expect(requests).toHaveBeenCalledTimes(4);
 });
 
 it('pauses reads while hidden, marks 45-second observations stale, and cleans up', async () => {
@@ -302,13 +483,13 @@ it('backs off failed reads and retains only a marked last-known temperature', as
     /31.7 °C.*Last known/,
   );
   await advance(59_999);
-  expect(requests).toHaveBeenCalledTimes(3);
-  await advance(1);
   expect(requests).toHaveBeenCalledTimes(4);
+  await advance(1);
+  expect(requests).toHaveBeenCalledTimes(6);
   await advance(119_999);
-  expect(requests).toHaveBeenCalledTimes(4);
+  expect(requests).toHaveBeenCalledTimes(6);
   await advance(1);
-  expect(requests).toHaveBeenCalledTimes(5);
+  expect(requests).toHaveBeenCalledTimes(8);
 });
 
 it.each([
@@ -358,7 +539,7 @@ it('refreshes immediately on return, rechecks identity, and avoids duplicate rea
   visibility.mockReturnValue('visible');
   fireEvent(document, new Event('visibilitychange'));
   await advance(30_000);
-  expect(requests).toHaveBeenCalledTimes(7);
+  expect(requests).toHaveBeenCalledTimes(8);
 });
 
 it('rechecks after a quick app switch and blocks opening until fresh status arrives', async () => {
@@ -447,7 +628,7 @@ it('discards an unfinished pre-sleep read and ignores its late response', async 
     '28.0 °C',
   );
   await advance(30_000);
-  expect(fetcher).toHaveBeenCalledTimes(4);
+  expect(fetcher).toHaveBeenCalledTimes(5);
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, readSession, readStatus } from './api';
 import type { LastOpener, Session } from './api';
 import type { GateObservation } from './demo';
@@ -23,6 +23,19 @@ export function useLiveGate() {
     message: 'Checking your session…',
   });
   const [now, setNow] = useState(Date.now);
+  const [discoveryRevision, setDiscoveryRevision] = useState(0);
+  const revalidate = useCallback(() => {
+    setState((previous) => ({
+      ...previous,
+      canControl: false,
+      refreshing: true,
+      observation: null,
+      lastTriggeredAt: undefined,
+      lastTriggeredBy: undefined,
+      message: 'Checking device…',
+    }));
+    setDiscoveryRevision((revision) => revision + 1);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -30,6 +43,7 @@ export function useLiveGate() {
     let pending = false;
     let suspended = false;
     let failures = 0;
+    let rediscoveredMismatch = false;
     let nextReadAt = 0;
     let lastResumeAt = 0;
     let session: Session | undefined;
@@ -59,36 +73,40 @@ export function useLiveGate() {
       controller = request;
       const requestTimeout = setTimeout(() => request.abort(), 10_000);
       timeout = requestTimeout;
+      let retryDiscovery = false;
       try {
-        const currentSession = session ?? (await readSession(request.signal));
+        const currentSession = await readSession(request.signal);
         if (disposed || controller !== request) return;
         session = currentSession;
         const gate = session.activeGate;
         if (!gate?.permissions.includes('read'))
           throw new ApiError(403, 'FORBIDDEN');
-        setState((previous) => ({
-          ...previous,
-          user: session?.user,
-          activeGate: gate,
-          observation:
-            previous.activeGate?.device === gate.device
-              ? previous.observation
-              : null,
-          lastTriggeredAt:
-            previous.activeGate?.device === gate.device
+        setState((previous) => {
+          const sameIdentity =
+            previous.user?.id === currentSession.user.id &&
+            previous.activeGate?.device === gate.device;
+          return {
+            ...previous,
+            user: currentSession.user,
+            activeGate: gate,
+            observation: sameIdentity ? previous.observation : null,
+            lastTriggeredAt: sameIdentity
               ? previous.lastTriggeredAt
               : undefined,
-          lastTriggeredBy:
-            previous.activeGate?.device === gate.device
+            lastTriggeredBy: sameIdentity
               ? previous.lastTriggeredBy
               : undefined,
-          canControl:
-            previous.activeGate?.device === gate.device && previous.canControl,
-          message: 'Checking device…',
-        }));
+            canControl:
+              sameIdentity &&
+              gate.permissions.includes('control') &&
+              previous.canControl,
+            message: 'Checking device…',
+          };
+        });
         const status = await readStatus(request.signal, gate);
         if (disposed || controller !== request) return;
         failures = 0;
+        rediscoveredMismatch = false;
         setState({
           canControl: gate.permissions.includes('control'),
           activeGate: gate,
@@ -114,6 +132,12 @@ export function useLiveGate() {
         const forbidden = error instanceof ApiError && error.status === 403;
         stopped = unauthorized || forbidden;
         const code = error instanceof ApiError ? error.code : 'NETWORK_ERROR';
+        const sourceMismatch = code === 'SOURCE_MISMATCH';
+        if (sourceMismatch) {
+          session = undefined;
+          retryDiscovery = !rediscoveredMismatch;
+          rediscoveredMismatch = true;
+        }
         const offline = code === 'DEVICE_OFFLINE';
         const busy = code === 'RPC_BUSY';
         const timedOut = code === 'RPC_TIMEOUT';
@@ -129,15 +153,20 @@ export function useLiveGate() {
                   ? 'Device did not respond. Retrying…'
                   : 'Service unavailable. Retrying…';
         setState((previous) => ({
-          user: unauthorized ? undefined : session?.user,
+          user: unauthorized ? undefined : (session?.user ?? previous.user),
           activeGate: unauthorized ? undefined : session?.activeGate,
           needsSignIn: unauthorized,
-          refreshing: false,
-          message,
-          lastTriggeredAt: stopped ? undefined : previous.lastTriggeredAt,
-          lastTriggeredBy: stopped ? undefined : previous.lastTriggeredBy,
+          refreshing: retryDiscovery,
+          message: retryDiscovery ? 'Checking device…' : message,
+          lastTriggeredAt:
+            stopped || sourceMismatch ? undefined : previous.lastTriggeredAt,
+          lastTriggeredBy:
+            stopped || sourceMismatch ? undefined : previous.lastTriggeredBy,
           observation: {
-            telemetry: stopped ? undefined : previous.observation?.telemetry,
+            telemetry:
+              stopped || sourceMismatch
+                ? undefined
+                : previous.observation?.telemetry,
             device: offline ? 'offline' : 'unknown',
             service:
               stopped || offline || busy || timedOut
@@ -160,9 +189,11 @@ export function useLiveGate() {
           controller = undefined;
           pending = false;
           if (!disposed && !stopped && !suspended) {
-            const delay = failures
-              ? Math.min(120_000, 30_000 * 2 ** Math.min(failures, 2))
-              : 30_000;
+            const delay = retryDiscovery
+              ? 0
+              : failures
+                ? Math.min(120_000, 30_000 * 2 ** Math.min(failures, 2))
+                : 30_000;
             nextReadAt = Date.now() + delay;
             if (pageVisible()) timer = setTimeout(refresh, delay);
           }
@@ -219,9 +250,9 @@ export function useLiveGate() {
       window.removeEventListener('pagehide', suspend);
       window.removeEventListener('pageshow', pageShown);
     };
-  }, []);
+  }, [discoveryRevision]);
 
   const observedAt = state.observation?.telemetry?.observedAt;
   const stale = !!observedAt && now - Date.parse(observedAt) >= 45_000;
-  return { ...state, stale, now };
+  return { ...state, stale, now, revalidate };
 }

@@ -10,6 +10,7 @@ import {
 import { CarIcon } from './CarIcon';
 import { FootprintsIcon } from './FootprintsIcon';
 import { SlidingGate } from './SlidingGate';
+import { isOpenCountdown } from './useGateAnimation';
 import { OpeningTime } from './OpeningTime';
 import { AccountMenu } from './AccountMenu';
 import type { OpeningEntry } from './api';
@@ -89,8 +90,7 @@ export function GateScreen({
     : observation?.service === 'available'
       ? 'Available'
       : 'Unavailable';
-  const closeNext =
-    gate.animation.phase === 'paused' && gate.animation.seconds > 0;
+  const closeNext = isOpenCountdown(gate.animation);
 
   let feedback = 'Ready to open.';
   if (gate.result === 'completed') {
@@ -230,10 +230,10 @@ export function GateScreen({
                 gate.simulate('pedestrian');
             }}
             title={
-              (pedestrianSupported ?? canPedestrian) === false
-                ? 'Partial opening is not supported yet'
-                : closeNext
-                  ? 'Close gate'
+              closeNext && canPedestrian !== false
+                ? 'Close gate'
+                : (pedestrianSupported ?? canPedestrian) === false
+                  ? 'Partial opening is not supported yet'
                   : 'Partial opening'
             }
           >

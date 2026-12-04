@@ -99,6 +99,15 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
     live.activeGate,
   );
   const stop = useCommand(live.user?.id, 'stop', live.activeGate);
+  const sourceMismatch = [
+    fullOpening.entry,
+    partialOpening.entry,
+    stop.entry,
+  ].some((entry) => entry?.error === 'SOURCE_MISMATCH');
+  const { revalidate } = live;
+  useEffect(() => {
+    if (sourceMismatch) revalidate();
+  }, [sourceMismatch, revalidate]);
   const animation = useGateAnimation({ partialOpeningMs });
   const [lastOpening, setLastOpening] = useState<'full_open' | 'pedestrian'>(
     () => (partialOpening.entry ? 'pedestrian' : 'full_open'),
@@ -159,18 +168,18 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
   const animated = animation.action !== null && !openingFailed;
   const canStart =
     deviceReady &&
-    !animation.active &&
+    (!animation.active || animation.canClose) &&
     !fullOpening.unresolved &&
     !partialOpening.unresolved &&
     stop.entry?.phase !== 'uncertain' &&
     stop.entry?.phase !== 'checking';
-  const closeNext =
-    animation.frame.phase === 'paused' && animation.frame.seconds > 0;
+  const closeNext = animation.canClose;
   const canOpen = canStart && !!live.activeGate?.capabilities.fullOpening;
   const canPartial =
     canStart &&
-    !!live.activeGate?.capabilities.partialOpening &&
-    (!closeNext || live.activeGate.capabilities.fullOpening);
+    !!live.activeGate?.capabilities[
+      closeNext ? 'fullOpening' : 'partialOpening'
+    ];
   const canStop =
     deviceReady &&
     !!live.activeGate?.capabilities.stop &&
@@ -191,11 +200,11 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
       stop.send();
     } else {
       if (action === 'pedestrian' ? !canPartial : !canOpen) return;
+      if (!animation.start(action)) return;
       const partial = action === 'pedestrian' && !closeNext;
       const commandIntent = partial ? 'pedestrian' : 'full_open';
       setLastOpening(commandIntent);
       setLastIntent(commandIntent);
-      animation.start(action);
       (partial ? partialOpening : fullOpening).send();
     }
   }
