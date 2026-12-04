@@ -196,7 +196,7 @@ commands build and serve the combined frontend and backend.
 - Both buttons work after the simulated status loads. These are browser timers,
   not device commands; they never claim physical motion. Full opening takes
   28 seconds and the 22% partial opening takes 3.3 seconds, followed by a
-  40-second hold. Full closing takes 26 seconds; partial closing scales with the distance. Repeated taps are
+  40-second hold. Full closing takes 28 seconds; partial closing scales with the distance. Repeated taps are
   ignored during movement, while keyboard focus stays on the pressed button.
   The car control closes immediately during the hold; both open normally again
   once the illustration closes.
@@ -251,7 +251,7 @@ visible. Icons replace the former On foot and By car headings.
 ## Code boundaries
 
 The sliding-gate illustration opens to 22% in 3.3 seconds or fully in 28 seconds,
-holds for 40 seconds, then slides closed (26 seconds for the full travel). STOP
+holds for 40 seconds, then slides closed (28 seconds for the full travel). STOP
 pauses movement for 40 seconds, or closes immediately when pressed during the completed-opening hold;
 the car control closes during the hold or from the paused position. Both controls open normally again
 once the illustration has closed. This is only an

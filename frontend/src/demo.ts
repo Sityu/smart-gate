@@ -33,7 +33,7 @@ export type GateObservation = {
 };
 
 export const staleAfterMs = 60_000;
-export const fullClosingMs = 26_000;
+export const fullClosingMs = 28_000;
 export const fullOpeningMs = 28_000;
 export const partialOpeningFraction = 0.22;
 export const demoDurationMs = {
