@@ -56,7 +56,7 @@ afterEach(() => {
 
 describe('gate controls', () => {
   it.each([
-    [0, 0, 26_000, 1],
+    [0, 0, 28_000, 1],
     [1, 0, 3_300, 0.22],
   ])(
     'closes completed opening %s using control %s during the countdown',
@@ -155,7 +155,7 @@ describe('gate controls', () => {
 
   it.each([
     [/Partial opening/i, 3_300, 0.22],
-    [/Full opening/i, 26_000, 1],
+    [/Full opening/i, 28_000, 1],
   ] as const)(
     'animates %s, holds open for 40 seconds, then closes',
     async (name, duration, target) => {
@@ -185,7 +185,7 @@ describe('gate controls', () => {
   );
 
   it.each([
-    [0, 0, 2_600, 1_300, 0.05],
+    [0, 0, 2_800, 1_300, 0.05],
     [1, 0, 1_500, 1_300, 0.05],
   ])(
     'closes interrupted opening %s when control %s is pressed',
@@ -260,7 +260,7 @@ describe('gate controls', () => {
   );
 
   it.each([
-    [0, 26_000],
+    [0, 28_000],
     [1, 3_300],
   ])(
     'enables closing during the countdown and only STOP while cycle %s is moving',
@@ -288,7 +288,7 @@ describe('gate controls', () => {
     },
   );
 
-  it.each([3_000, 66_000])(
+  it.each([3_000, 68_000])(
     'allows STOP at %sms and enables car closing immediately',
     async (elapsed) => {
       render(<App />);
@@ -322,7 +322,7 @@ describe('gate controls', () => {
   );
 
   it.each([
-    [0, 26_000, 1],
+    [0, 28_000, 1],
     [1, 3_300, 0.22],
   ])(
     'closes opening %s immediately when STOP is pressed during the hold',
@@ -500,7 +500,7 @@ describe('gate controls', () => {
     await advance(500);
     fireEvent.click(gate);
     fireEvent.click(pedestrian);
-    await advance(25_499);
+    await advance(27_499);
     expect(gate).toHaveAttribute('aria-busy', 'true');
     expectUnavailable();
     await advance(1);
@@ -523,7 +523,7 @@ describe('gate controls', () => {
 
   it.each([
     [/Partial opening/i, 3.3],
-    [/Full opening/i, 26],
+    [/Full opening/i, 28],
   ])('counts down the %s animation until completion', async (name, seconds) => {
     render(<App />);
     await advance();

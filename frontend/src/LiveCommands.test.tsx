@@ -372,7 +372,7 @@ it('disables resubmission when partial-opening capability is revoked after a los
 
 it.each([
   ['Partial opening', 9_500, false],
-  ['Full opening', 26_000, false],
+  ['Full opening', 28_000, false],
   ['Partial opening', 2_000, true],
   ['Full opening', 2_000, true],
 ] as const)(
@@ -403,7 +403,7 @@ it.each([
 
 it.each([
   ['Partial opening', 9_500, 0, 0.22],
-  ['Full opening', 26_000, 0, 1],
+  ['Full opening', 28_000, 0, 1],
 ] as const)(
   'closes completed %s after %sms using control %s with one pulse',
   async (name, duration, closingIndex, target) => {
@@ -460,7 +460,7 @@ it('keeps countdown closing disabled until the opening request is acknowledged',
   render(<App mode="live" />);
   await advance();
   fireEvent.click(car());
-  await advance(26_000);
+  await advance(28_000);
   expect(car()).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(car());
   expect(posted).toHaveLength(1);
@@ -474,7 +474,7 @@ it('does not send a closing pulse after the countdown elapsed before the UI refr
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(26_000);
+  await advance(28_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   // Renew telemetry before jumping past the closing boundary without a render.
   await advance(30_000);
@@ -733,7 +733,7 @@ it('tracks an expiring opening request and keeps partial opening disabled when u
   ).toHaveAttribute('title', expect.stringContaining('Opened by Owner'));
   expect(car()).toHaveAttribute('aria-busy', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(25_000);
+  await advance(27_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   expect(pedestrian).toHaveAttribute('aria-disabled', 'true');
   expect(pedestrian).toHaveAccessibleName('Partial opening');
@@ -814,7 +814,7 @@ it('shows tracked busy rejections without retrying STOP', async () => {
   expect(screen.getByRole('status')).toHaveTextContent(/busy/i);
   expect(posted).toHaveLength(2);
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  await advance(20_000);
+  await advance(22_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   await advance(66_000);
@@ -872,7 +872,7 @@ it('pauses command polling while hidden and keeps unknown outcomes distinct from
   expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
 });
 
-it.each([3_000, 66_000])(
+it.each([3_000, 68_000])(
   'pauses movement and sends STOP at %sms',
   async (elapsed) => {
     render(<App mode="live" />);
@@ -919,7 +919,7 @@ it('uses the existing STOP request to close early during the open hold', async (
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(27_000);
+  await advance(29_000);
   fireEvent.click(stop());
   await advance();
   expect(posted).toHaveLength(2);
@@ -948,7 +948,7 @@ it('restores the original hold when the early-close STOP request is rejected', a
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(27_000);
+  await advance(29_000);
   replyStatus = 409;
   fireEvent.click(stop());
   await advance();
@@ -970,7 +970,7 @@ it('closes the paused gate when By car is pressed again and sends one deliberate
   await advance();
   fireEvent.click(car());
   await advance();
-  await advance(2_600);
+  await advance(2_800);
   fireEvent.click(stop());
   await advance();
   await advance(1_000);
