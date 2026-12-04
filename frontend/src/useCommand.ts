@@ -5,7 +5,7 @@ import type { CommandIntent, CommandRequest, CommandResult } from './api';
 type Entry = {
   request: CommandRequest;
   command?: CommandResult;
-  phase: 'sending' | 'polling' | 'uncertain' | 'complete';
+  phase: 'sending' | 'polling' | 'checking' | 'uncertain' | 'complete';
   error?: string;
   authError?: number;
 };
@@ -162,8 +162,10 @@ export function useCommand(userId: string | undefined, intent: CommandIntent) {
   }
   function check() {
     const next = current.current;
-    if (next?.phase === 'uncertain' && !busy.current)
+    if (next?.phase === 'uncertain' && !busy.current) {
+      update({ ...next, phase: 'checking' });
       void execute(next, !!next.command);
+    }
   }
   return {
     entry,

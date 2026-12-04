@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>smartGate · Feedback preview</title>
+    <style>
+      .preview-tools {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 16px 20px 0;
+        color: #aeb5c2;
+        font: 13px/1.5 system-ui;
+      }
+      .preview-tools p {
+        margin: 0 0 10px;
+      }
+      .preview-tools nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .preview-tools button {
+        padding: 7px 10px;
+        border: 1px solid #3c4350;
+        border-radius: 8px;
+        background: transparent;
+        color: #bac3d2;
+        cursor: pointer;
+      }
+      .preview-tools button[aria-pressed='true'] {
+        border-color: #8db9ff;
+        color: #8db9ff;
+      }
+      .preview-tools button:focus-visible {
+        outline: 2px solid #8db9ff;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import React, { useEffect, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { GateScreen } from '/src/GateScreen.tsx';
+      import { useGateDemo } from '/src/useGateDemo.ts';
+      import '/src/styles.css';
+
+      // Development-only HTML entry; uses local fixtures and never sends requests.
+      const h = React.createElement;
+      const steps = [
+        {
+          label: 'Sending',
+          message: 'Sending opening request…',
+          tone: 'pending',
+          duration: 2500,
+        },
+        {
+          label: 'Waiting',
+          message: 'Opening · Waiting for device…',
+          tone: 'pending',
+          duration: 2500,
+        },
+        {
+          label: 'Acknowledged',
+          message: 'Opening request acknowledged.',
+          tone: 'success',
+          duration: 4000,
+        },
+        { label: 'Idle', message: '', duration: 2000 },
+        {
+          label: 'Failed',
+          message: 'Opening failed. Device busy.',
+          tone: 'error',
+          duration: 4000,
+        },
+        {
+          label: 'Unknown',
+          message: 'Opening outcome unknown. Check the gate.',
+          tone: 'warning',
+          duration: 4000,
+        },
+      ];
+      const lastOpenedAt = new Date(Date.now() - 7200000).toISOString();
+      function Preview() {
+        const gate = useGateDemo('fresh');
+        const [index, setIndex] = useState(0);
+        const [playing, setPlaying] = useState(true);
+        useEffect(() => {
+          if (!playing) return;
+          const timer = setTimeout(
+            () => setIndex((value) => (value + 1) % steps.length),
+            steps[index].duration,
+          );
+          return () => clearTimeout(timer);
+        }, [index, playing]);
+        return h(
+          React.Fragment,
+          null,
+          h(
+            'aside',
+            { className: 'preview-tools', 'aria-label': 'Demo controls' },
+            h(
+              'p',
+              null,
+              'Feedback examples · local preview · no gate commands',
+            ),
+            h(
+              'nav',
+              { 'aria-label': 'Choose a feedback example' },
+              h(
+                'button',
+                { onClick: () => setPlaying((value) => !value) },
+                playing ? 'Pause' : 'Play',
+              ),
+              ...steps.map((step, stepIndex) =>
+                h(
+                  'button',
+                  {
+                    key: step.label,
+                    'aria-pressed': index === stepIndex,
+                    onClick: () => {
+                      setPlaying(false);
+                      setIndex(stepIndex);
+                    },
+                  },
+                  step.label,
+                ),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'app-shell' },
+            h(GateScreen, {
+              gate,
+              user: { name: 'Alex Morgan', email: 'alex@example.invalid' },
+              lastOpenedAt,
+              lastOpenedBy: {
+                name: 'Jamie Morgan',
+                email: 'jamie@example.invalid',
+              },
+              feedbackOverride: steps[index].message,
+              feedbackTone: steps[index].tone,
+            }),
+          ),
+        );
+      }
+      createRoot(document.getElementById('root')).render(h(Preview));
+    </script>
+  </body>
+</html>

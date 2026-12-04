@@ -1,4 +1,12 @@
-import { History, Square, Thermometer } from 'lucide-react';
+import {
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  History,
+  LoaderCircle,
+  Square,
+  Thermometer,
+} from 'lucide-react';
 import { CarIcon } from './CarIcon';
 import { FootprintsIcon } from './FootprintsIcon';
 import { SlidingGate } from './SlidingGate';
@@ -18,6 +26,13 @@ const issueMessages = {
 };
 
 export type UserDisplay = { name?: string | null; email?: string };
+export type FeedbackTone = 'pending' | 'success' | 'error' | 'warning';
+const feedbackIcons = {
+  pending: LoaderCircle,
+  success: CircleCheck,
+  error: CircleX,
+  warning: CircleHelp,
+};
 
 export function GateScreen({
   gate,
@@ -28,6 +43,7 @@ export function GateScreen({
   loadOpeningHistory,
   historyLabel = 'Last opened',
   feedbackOverride,
+  feedbackTone,
   accountAction,
   signInRequired = false,
   canPedestrian,
@@ -41,6 +57,7 @@ export function GateScreen({
   loadOpeningHistory?: (signal: AbortSignal) => Promise<OpeningEntry[]>;
   historyLabel?: string;
   feedbackOverride?: string;
+  feedbackTone?: FeedbackTone;
   accountAction?: ReactNode;
   signInRequired?: boolean;
   canPedestrian?: boolean;
@@ -80,6 +97,9 @@ export function GateScreen({
   if (observation?.issue) feedback = issueMessages[observation.issue];
   if (refreshing) feedback = 'Checking simulated status…';
   if (feedbackOverride !== undefined) feedback = feedbackOverride;
+  const tone =
+    feedbackTone ?? (observation?.issue || stale ? 'warning' : undefined);
+  const FeedbackIcon = tone ? feedbackIcons[tone] : undefined;
 
   return (
     <>
@@ -247,11 +267,18 @@ export function GateScreen({
         </button>
 
         <p
-          className={`feedback ${observation?.issue || stale ? 'feedback-warning' : ''}`}
+          className="feedback"
+          data-tone={feedback ? tone : undefined}
           role="status"
+          aria-atomic="true"
           id="interaction-status"
         >
-          {feedback}
+          {feedback && (
+            <span className="feedback-content">
+              {FeedbackIcon && <FeedbackIcon size={16} aria-hidden="true" />}
+              <span>{feedback}</span>
+            </span>
+          )}
         </p>
         {recovery}
 

@@ -142,6 +142,131 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('keeps idle feedback empty and shows sending, waiting, then a short acknowledgement', async () => {
+  render(<App mode="live" />);
+  await advance();
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  fireEvent.click(car());
+  expect(screen.getByRole('status')).toHaveTextContent(/sending opening/i);
+  expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'pending');
+  await advance();
+  expect(screen.getByRole('status')).toHaveTextContent(/waiting for device/i);
+  expect(screen.getByRole('status')).not.toHaveTextContent(/acknowledged/i);
+  await advance(1_000);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /opening request acknowledged/i,
+  );
+  expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'success');
+  expect(screen.getByRole('status')).not.toHaveTextContent(/gate opened/i);
+  await advance(4_000);
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(posted).toHaveLength(1);
+});
+
+it('replaces opening feedback with STOP feedback without an old success timer clearing it', async () => {
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(car());
+  await advance();
+  await advance(1_000);
+  await advance(3_000);
+  fireEvent.click(stop());
+  expect(screen.getByRole('status')).toHaveTextContent(/sending STOP/i);
+  await advance();
+  await advance(1_000);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /STOP request acknowledged/i,
+  );
+  expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'success');
+  await advance(3_000);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /STOP request acknowledged/i,
+  );
+  await advance(1_000);
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(posted).toHaveLength(2);
+});
+
+it.each([
+  ['failed', 'error', /opening failed/i],
+  ['expired', 'error', /opening expired/i],
+  ['unknown', 'warning', /opening outcome unknown/i],
+])(
+  'keeps a %s outcome visible through background status updates',
+  async (outcome, tone, message) => {
+    terminal = outcome;
+    render(<App mode="live" />);
+    await advance();
+    fireEvent.click(car());
+    await advance();
+    await advance(1_000);
+    expect(screen.getByRole('status')).toHaveTextContent(message);
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', tone);
+    offline = true;
+    await advance(30_000);
+    expect(screen.getByRole('status')).toHaveTextContent(message);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/acknowledged/i);
+    expect(screen.getByTestId('device-status')).toHaveTextContent(/offline/i);
+    expect(posted).toHaveLength(1);
+  },
+);
+
+it('preserves uncertain feedback during a refresh and only checks again on request', async () => {
+  loseResponse = true;
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(car());
+  await advance();
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /opening outcome unknown/i,
+  );
+  expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'warning');
+  fireEvent(window, new Event('focus'));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /opening outcome unknown/i,
+  );
+  await advance(5_000);
+  expect(
+    screen.getByRole('button', { name: /check opening request/i }),
+  ).toBeVisible();
+  expect(posted).toHaveLength(1);
+  fireEvent.click(
+    screen.getByRole('button', { name: /check opening request/i }),
+  );
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /checking opening request/i,
+  );
+  expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'pending');
+  expect(
+    screen.getByRole('button', { name: /check opening request/i }),
+  ).toBeDisabled();
+  await advance();
+  await advance(1_000);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /opening request acknowledged/i,
+  );
+});
+
+it('keeps opening blocked while an uncertain STOP request is being checked', async () => {
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(car());
+  await advance();
+  await advance(1_000);
+  loseResponse = true;
+  fireEvent.click(stop());
+  await advance();
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(screen.getByRole('button', { name: /check STOP request/i }));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /checking STOP request/i,
+  );
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(car());
+  expect(posted).toHaveLength(3);
+  await advance();
+});
+
 it('sends one expiring opening request, tracks its ACK, and leaves partial opening disabled', async () => {
   render(<App mode="live" />);
   await advance();

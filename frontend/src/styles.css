@@ -466,8 +466,34 @@ h1 {
   font-size: 0.875rem;
   line-height: 1.6;
 }
-.feedback-warning {
+.feedback-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.feedback-content svg {
+  flex-shrink: 0;
+}
+.feedback[data-tone='pending'] {
+  color: #8db9ff;
+}
+.feedback[data-tone='pending'] svg {
+  animation: feedback-spin 1.2s linear infinite;
+}
+.feedback[data-tone='success'] {
+  color: #91dcb4;
+}
+.feedback[data-tone='error'] {
+  color: #f0a3ab;
+}
+.feedback[data-tone='warning'] {
   color: #ebc990;
+}
+@keyframes feedback-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .stop-button {
   display: flex;
@@ -764,4 +790,8 @@ h1 {
   border-radius: 0.5rem;
   color: #8db9ff;
   background: transparent;
+}
+.recovery-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
