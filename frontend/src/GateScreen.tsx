@@ -84,12 +84,20 @@ export function GateScreen({
   return (
     <>
       <header className="site-header">
-        <section className="device-connection" aria-label="Device connection">
-          <span
-            className={`connection-indicator ${connectionState === 'online' ? 'connection-online' : connectionState === 'offline' ? 'connection-offline' : 'connection-uncertain'}`}
-            title={deviceStatus}
-            aria-hidden="true"
-          />
+        <section
+          className="device-connection"
+          aria-label="Device connection"
+          data-state={connectionState}
+        >
+          <span className="connection-status" aria-hidden="true">
+            <span
+              className={`connection-indicator ${connectionState === 'online' ? 'connection-online' : connectionState === 'offline' ? 'connection-offline' : 'connection-uncertain'}`}
+              title={deviceStatus}
+            />
+            {connectionState === 'offline' && (
+              <span className="connection-offline-label">Device offline</span>
+            )}
+          </span>
           <span
             className="sr-only"
             data-testid="device-status"

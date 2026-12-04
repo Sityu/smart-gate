@@ -521,3 +521,23 @@ it.each([
     ).toHaveClass(color);
   },
 );
+
+it('labels a confirmed offline device in the header without labelling unknown status offline', async () => {
+  setScenario('offline');
+  const view = render(<App user={{ name: 'Alex Morgan' }} />);
+  expect(
+    screen.queryByText('Device offline', { exact: true }),
+  ).not.toBeInTheDocument();
+  await advance();
+  const label = screen.getByText('Device offline', { exact: true });
+  expect(label.closest('header')).not.toBeNull();
+  expect(label).toBeVisible();
+  expectUnavailable();
+  view.unmount();
+  setScenario('fresh');
+  render(<App />);
+  await advance();
+  expect(
+    screen.queryByText('Device offline', { exact: true }),
+  ).not.toBeInTheDocument();
+});
