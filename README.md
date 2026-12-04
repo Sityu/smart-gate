@@ -11,7 +11,7 @@ or physical gate state. The backend now has a shared device interface, configura
 mock/Shelly connections, and stable `/api/v1/gates/main/...` routes. Mock controls
 include full opening, STOP, and simulated partial opening; real Shelly mode is
 read-only. See [connection modes and the UI integration contract](device/connection-modes.md).
-These preparation changes have not been deployed. The physical Shelly remains
+Mock mode is deployed. The physical Shelly remains
 disconnected; its installed script export and native outbound WSS verification
 are still pending.
 
@@ -21,9 +21,13 @@ runs on your Mac.
 
 The cloud mock flow was verified on 2026-12-03, including native `KVS.Get`
 credential verification over headerless WSS, protected status, rejection of
-incorrect credentials/duplicate devices, and stop/restart. Latest deployed
-version: `d9de6285-ef05-44e1-9c4a-cccdf36d5499`. All 109 backend tests pass. Run the
-mock on the development Mac to obtain simulated telemetry.
+incorrect credentials/duplicate devices, and stop/restart. The device adapters were
+deployed in mock mode on 2026-12-04, version
+`fd267d48-5d88-46fe-a8f1-8dec4da57139`, from backend commit `619bc97`. The release
+passed 132 backend tests and 100 frontend tests. Live checks verified health,
+authentication boundaries, and fresh telemetry through both stable and legacy
+status routes. Restart the mock on the development Mac to load partial-opening
+support; the UI integration contract remains in the connection-modes guide.
 See the [authentication design and pending hardware checks](device/native-auth.md).
 
 The GitHub repository is public by the owner's subsequent decision. The

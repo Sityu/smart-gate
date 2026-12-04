@@ -160,5 +160,21 @@ also passed.
 
 The local Worker and `mock:local` process connected successfully on an isolated
 test port; `mock:local:probe` returned HTTP 200 with fresh simulated telemetry.
-Temporary test processes were stopped. No real device was contacted, no real
-credential was provisioned, and these changes have not been deployed or committed.
+Temporary test processes were stopped. No real device was contacted and no real
+credential was provisioned.
+
+## Deployment — 2026-12-04
+
+Backend commit `619bc97` was deployed to
+<https://smart-gate.access-hub.workers.dev> in version
+`fd267d48-5d88-46fe-a8f1-8dec4da57139`, with `GATE_DEVICE=mock` and the real device
+ID left unset. The isolated release snapshot passed all checks, including 132
+backend and 100 frontend tests. It used the committed frontend; unfinished UI
+changes were excluded. No new frontend assets needed uploading.
+
+Live checks returned health HTTP 200, HTTP 401 for unauthenticated session/status
+reads, HTTP 404 for the inactive real-device route, and fresh authenticated mock
+telemetry (HTTP 200) through both `/gates/main/status` and `/gates/mock/status`.
+No command was sent in these deployment checks. Restart the running mock process
+to load its simulator-only partial-opening support. Frontend adoption remains
+work for the UI chat. No GitHub push was performed.

@@ -18,7 +18,8 @@ capabilities. Existing mock routes remain compatible while mock is selected.
 Frontend adoption belongs in the UI chat: replace hard-coded mock routes and
 mock-only response checks, handle discovery changes without replaying pending
 commands, and enable partial opening only when permitted and advertised. The
-backend preparation is not deployed yet. No UI files were changed for this work.
+backend is deployed in mock mode (version `fd267d48-5d88-46fe-a8f1-8dec4da57139`).
+No UI implementation files were changed for this backend work.
 
 The remainder of this document is the original integration request.
 

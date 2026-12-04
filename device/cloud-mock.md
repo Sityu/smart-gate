@@ -2,8 +2,9 @@
 
 For the new shared device interface, local development commands, stable routes,
 and mock partial-opening behavior, see [connection modes](connection-modes.md).
-That preparation is local and not yet deployed. The historical verification
-records below describe the earlier mock implementation.
+The new backend is deployed in mock mode; restart the mock process to load its
+partial-opening implementation. The historical verification records below
+describe the earlier mock implementation.
 
 This is a backend test tool, not a firmware emulator. Device authentication now
 uses a native `KVS.Get` credential read instead of custom handshake headers; see
