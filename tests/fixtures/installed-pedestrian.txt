@@ -1,0 +1,117 @@
+let DELAY_MS = 9500;
+let PULSE_SEC = 0.5;
+let busy = false;
+
+function send(response, code, body) {
+  response.code = code;
+  response.headers = [
+    ["Content-Type", "application/json"]
+  ];
+  response.body = JSON.stringify(body);
+  response.send();
+}
+
+function unlock() {
+  busy = false;
+}
+
+function secondPulseDone(result, error, message) {
+  if (error !== 0) {
+    print("Second pulse failed:", message);
+  } else {
+    print("Second pulse sent");
+  }
+
+  Timer.set(600, false, unlock);
+}
+
+function checkSecondPulse(sw, error, message) {
+  if (error !== 0 || !sw || sw.output !== false) {
+    print("Second pulse cancelled");
+    unlock();
+    return;
+  }
+
+  Shelly.call("Switch.Set", {
+    id: 0,
+    on: true,
+    toggle_after: PULSE_SEC
+  }, secondPulseDone);
+}
+
+function secondPulse() {
+  Shelly.call("Switch.GetStatus", {
+    id: 0
+  }, checkSecondPulse);
+}
+
+function firstPulseDone(result, error, message, response) {
+  if (error !== 0 || !result || result.was_on !== false) {
+    unlock();
+    send(response, 500, {
+      error: "FIRST_PULSE_FAILED",
+      message: message
+    });
+    return;
+  }
+
+  Timer.set(DELAY_MS, false, secondPulse);
+
+  send(response, 202, {
+    accepted: true,
+    mode: "pedestrian",
+    delay_ms: DELAY_MS
+  });
+}
+
+function checkFirstPulse(sw, error, message, response) {
+  if (error !== 0 || !sw) {
+    unlock();
+    send(response, 503, {
+      error: "STATUS_UNAVAILABLE"
+    });
+    return;
+  }
+
+  if (sw.output !== false) {
+    unlock();
+    send(response, 409, {
+      error: "RELAY_NOT_OFF"
+    });
+    return;
+  }
+
+  Shelly.call("Switch.Set", {
+    id: 0,
+    on: true,
+    toggle_after: PULSE_SEC
+  }, firstPulseDone, response);
+}
+
+function pedestrian(request, response) {
+  if (request.method !== "POST") {
+    send(response, 405, {
+      error: "POST_REQUIRED",
+      busy: busy,
+      delay_ms: DELAY_MS
+    });
+    return;
+  }
+
+  if (busy) {
+    send(response, 409, {
+      error: "SCRIPT_BUSY"
+    });
+    return;
+  }
+
+  busy = true;
+
+  Shelly.call("Switch.GetStatus", {
+    id: 0
+  }, checkFirstPulse, response);
+}
+
+HTTPServer.registerEndpoint("pedestrian", pedestrian);
+
+print("smartGate script ended");

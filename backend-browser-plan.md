@@ -8,7 +8,7 @@ The subsequent [mock command contract](backend-mock-commands.md) adds explicit
 mock-control grants, full-opening and STOP endpoints, command tracking and
 history. Its control and last-trigger semantics supersede the read-only slice
 described in the historical verification record below. Real-device control
-remains disabled.
+remains disabled in production. The local [device adapter contract](device/connection-modes.md) adds opt-in real full opening/STOP and renames permission columns to device-neutral gate names, preserving existing grants and sessions. No separate Shelly permission or passkey migration is required.
 
 ## Implementation and readiness
 

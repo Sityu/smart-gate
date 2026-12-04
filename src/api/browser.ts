@@ -5,7 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { tokensMatch, validDeviceToken } from '../transport/deviceToken';
 import { isRecord } from '../transport/ReadonlyShellyRpc';
 import type { AuthReply } from '../durable-objects/HouseholdAuth';
-import { selectedDevice } from '../device';
+import { controlEnabled, selectedDevice } from '../device';
 import { capabilitiesFor } from '../devices/GateDevice';
 
 export const sessionCookie = '__Host-smartgate_session';
@@ -91,21 +91,23 @@ export function createBrowserApi(env: Env) {
     if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
     const mode = selectedDevice(env);
     const permissions =
-      mode === 'mock' && user.canControlMock ? ['read', 'control'] : ['read'];
+      mode && controlEnabled(env, mode) && user.canControlGate
+        ? ['read', 'control']
+        : ['read'];
     return c.json({
       user: { id: user.id, email: user.email, name: user.name },
       activeGate:
-        mode && user.canReadMock
+        mode && user.canReadGate
           ? {
               id: 'main',
               device: mode,
               simulated: mode === 'mock',
-              capabilities: capabilitiesFor(mode),
+              capabilities: capabilitiesFor(mode, controlEnabled(env, mode)),
               permissions,
             }
           : null,
       gates:
-        mode && user.canReadMock
+        mode && user.canReadGate
           ? [
               {
                 id: mode,
@@ -124,7 +126,8 @@ export function createBrowserApi(env: Env) {
     'profile',
     'admin/invites',
     'admin/revoke',
-    'admin/mock-control',
+    'admin/mock-control', // Legacy administration alias.
+    'admin/gate-control',
   ];
   for (const action of paths) {
     const path = action.startsWith('admin/')
@@ -141,8 +144,9 @@ export function createBrowserApi(env: Env) {
       const ceremony = getCookie(c, ceremonyCookie) ?? '';
       let reply: AuthReply;
       switch (action) {
+        case 'admin/gate-control':
         case 'admin/mock-control':
-          reply = await auth().setMockControl(body.email, body.enabled);
+          reply = await auth().setGateControl(body.email, body.enabled);
           break;
         case 'admin/invites':
           reply = await auth().invite(body.email);

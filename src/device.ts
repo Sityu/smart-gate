@@ -4,6 +4,7 @@ export type DeviceMode = 'mock' | 'shelly';
 type DeviceSettings = {
   GATE_DEVICE?: string;
   SHELLY_DEVICE_ID?: string;
+  SHELLY_CONTROL_ENABLED?: string;
   SHELLY_DEVICE_TOKEN?: string;
   MOCK_DEVICE_TOKEN?: string;
   MOCK_READER_TOKEN?: string;
@@ -13,6 +14,14 @@ type DeviceSettings = {
 export function selectedDevice(env: DeviceSettings): DeviceMode | null {
   const mode = env.GATE_DEVICE ?? 'mock';
   return mode === 'mock' || mode === 'shelly' ? mode : null;
+}
+
+// Deployment opt-in; permissions remain attached to the logical gate.
+export function controlEnabled(env: DeviceSettings, mode: DeviceMode) {
+  return (
+    selectedDevice(env) === mode &&
+    (mode === 'mock' || env.SHELLY_CONTROL_ENABLED === 'true')
+  );
 }
 
 export function deviceIdentity(env: DeviceSettings, mode: DeviceMode) {

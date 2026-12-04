@@ -1,7 +1,7 @@
 import { createApp } from './app';
 import { createBrowserApi, browserSession } from './browser';
 import { createCommandApi } from './commands';
-import { deviceConfigured, selectedDevice } from '../device';
+import { controlEnabled, deviceConfigured, selectedDevice } from '../device';
 export { HouseholdAuth } from '../durable-objects/HouseholdAuth';
 export { GateConnection } from '../durable-objects/GateConnection';
 
@@ -51,7 +51,7 @@ export default {
       '/',
       createCommandApi({
         gateIds,
-        controlEnabled: mode === 'mock',
+        controlEnabled: controlEnabled(env, mode),
         origin: env.APP_ORIGIN,
         session: (request) => browserSession(request, env),
         configured,

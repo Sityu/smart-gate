@@ -228,7 +228,7 @@ it('retains sessions across eviction and enforces gate permission on each read',
   await evictDurableObject(stub);
   expect((await call('/api/v1/me', undefined, session)).status).toBe(200);
   await runInDurableObject(stub, (_instance, state) =>
-    state.storage.sql.exec('UPDATE users SET can_read_mock=0').toArray(),
+    state.storage.sql.exec('UPDATE users SET can_read_gate=0').toArray(),
   );
   expect(
     (await call('/api/v1/gates/mock/status', undefined, session)).status,

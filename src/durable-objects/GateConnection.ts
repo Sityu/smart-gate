@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import { isRecord } from '../transport/ReadonlyShellyRpc';
-import type { GateDevice } from '../devices/GateDevice';
+import { capabilitiesFor, type GateDevice } from '../devices/GateDevice';
 import { MockGateDevice } from '../devices/MockGateDevice';
 import { ShellyGateDevice } from '../devices/ShellyGateDevice';
 import {
+  controlEnabled,
   deviceConfigured,
   deviceIdentity,
   deviceToken,
@@ -69,7 +70,12 @@ export class GateConnection extends DurableObject<Env> {
       client =
         this.mode === 'mock'
           ? new MockGateDevice(send)
-          : new ShellyGateDevice(send, this.deviceId);
+          : new ShellyGateDevice(
+              send,
+              this.deviceId,
+              'shelly',
+              controlEnabled(this.env, this.mode),
+            );
       this.clients.set(socket, client);
     }
     return client;
@@ -154,11 +160,21 @@ export class GateConnection extends DurableObject<Env> {
     return this.journal.openings();
   }
   async submit(input: CommandInput) {
-    // Physical control is deliberately unavailable, including internal RPC callers.
-    if (this.mode !== 'mock' || selectedDevice(this.env) !== 'mock')
+    // Apply the deployment guard to internal callers as well as HTTP requests.
+    if (!controlEnabled(this.env, this.mode))
       return { status: 403, body: { error: 'CONTROL_DISABLED' } };
     const socket = this.socket();
-    const reply = this.journal.admit(input, !!socket);
+    const capabilities = capabilitiesFor(
+      this.mode,
+      controlEnabled(this.env, this.mode),
+    );
+    const unsupported =
+      input.intent === 'pedestrian' && !capabilities.partialOpening;
+    const reply = this.journal.admit(
+      input,
+      !!socket,
+      unsupported ? 'PEDESTRIAN_NOT_SUPPORTED' : undefined,
+    );
     if (
       reply.status === 202 &&
       reply.body.command &&
@@ -192,15 +208,9 @@ export class GateConnection extends DurableObject<Env> {
       return true;
     };
     try {
-      const status = await this.client(socket).readRelay();
-      if (status.id !== 0 || typeof status.output !== 'boolean')
-        throw new Error('INVALID_DEVICE_STATUS');
-      if (status.output && input.intent !== 'stop') {
-        this.journal.transition(id, 'rejected', 'RELAY_ACTIVE');
-        return;
-      }
+      await this.client(socket).preflight(input.intent);
       if (
-        !(await this.env.HOUSEHOLD_AUTH.getByName('home').canControlMock(
+        !(await this.env.HOUSEHOLD_AUTH.getByName('home').canControlGate(
           input.actor.id,
         ))
       ) {
@@ -217,6 +227,10 @@ export class GateConnection extends DurableObject<Env> {
       this.journal.transition(id, 'acknowledged');
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
+      if (!dispatched && code === 'RELAY_ACTIVE') {
+        this.journal.transition(id, 'rejected', 'RELAY_ACTIVE');
+        return;
+      }
       if (dispatched) {
         const rejected = code === 'DEVICE_REJECTED';
         this.journal.transition(

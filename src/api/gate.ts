@@ -56,7 +56,7 @@ export function createGateApi(gateway: GateGateway) {
       if (!authorization && gateway.session) {
         const user = await gateway.session(context.req.raw);
         if (user) {
-          if (!user.canReadMock)
+          if (!user.canReadGate)
             return context.json({ error: 'FORBIDDEN' }, 403);
           const response = await gateway.readStatus();
           if (!response.ok) return response;

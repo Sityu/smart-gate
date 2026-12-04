@@ -95,3 +95,71 @@ in-app requests are authenticated. Do not interpret that response as device
 offline or weaken the cookie setting to run this check.
 Production is configured for the physical Shelly in read-only mode. Physical
 control and repeated reconnect acceptance are still outstanding.
+
+## Prepared control implementation (not deployed)
+
+Full-opening and STOP now share the fixed native 500 ms pulse in the local backend.
+Synthetic Workers tests cover direct ACKs, duplicate suppression across restart,
+permission revocation, offline/expiry rejection and uncertain responses without replay.
+`SHELLY_CONTROL_ENABLED` remains false in deployment configuration. No physical
+pulse, script update or live database migration was performed in this work.
+
+Gate permissions are device-neutral; the next deployment renames the legacy
+permission columns while preserving existing grants and sessions. No separate
+Shelly permission or passkey enrollment is introduced. Partial control remains
+disabled, and the installed local pedestrian timer remains unchanged. See
+[connection modes](connection-modes.md) for the controlled physical test procedure.
+
+The isolated implementation snapshot passed `npm run check`: 166 backend tests
+(85 Node, 59 mock Workers, 10 read-only Shelly Workers, 12 control-enabled Shelly
+Workers), plus 138 tests for the committed frontend, type checking, lint, formatting
+and build/dry run. The concurrent UI chat's unfinished files were excluded.
+These synthetic checks do not establish physical pulse or motor behavior.
+
+## Pedestrian integration prepared (not deployed)
+
+The adapter now sends one native HTTP.POST to the existing script-1 pedestrian
+endpoint through localhost. The exported script remains unchanged. Its own
+9,500 ms timer supplies the second pulse; no cloud timer is introduced. A reviewed
+credential-free copy is exercised as test input in a VM. The full isolated check
+passed with 176 backend and 138 committed-frontend tests. Live loopback HTTP
+authentication and physical movement remain unverified; deployment control stays
+disabled. A read-only native HTTP.GET to the endpoint should return the script's
+405 POST_REQUIRED response before attempting a supervised POST.
+
+## Loopback authentication result and replacement bridge
+
+The owner ran the read-only loopback check. The outer authenticated RPC succeeded,
+but its inner HTTP GET returned code 401. The unauthenticated localhost invocation
+is therefore unusable on this device and was removed from the backend.
+
+A native RPC bridge is prepared in `device/pedestrian-rpc-bridge.js`; it calls the
+existing pedestrian function without changing that function's timer or pulses.
+The status handler is read-only. Appending the bridge and restarting script 1
+are still pending; no device script, credential or relay was changed by this work.
+
+## Native control deployment — 2026-12-04
+
+The owner installed the combined script and supplied a successful read-only
+`Script.GatePedestrianStatus` response: bridge 1, busy false, delay 9500 ms and
+pulse 0.5 seconds. This verifies bridge registration/readiness, not gate motion.
+
+Version `9e93dd1e-5cd1-4e21-b94b-57868429f256` was deployed at 19:55 Europe/Budapest with
+`GATE_DEVICE=shelly` and `SHELLY_CONTROL_ENABLED=true`. All four existing secrets
+were preserved. Full opening, STOP and partial opening are enabled for existing
+gate controllers. The gate permission rename preserves existing grants/sessions.
+
+The isolated release passed 176 backend and 145 current-frontend tests, typecheck,
+lint, formatting, build and deployment dry run. The eight pre-deployment live UI
+assets were preserved byte-for-byte; Wrangler uploaded no changed assets, and
+post-deployment comparisons matched. Live checks verified health 200, anonymous
+me/status 401, Shelly route 426 without upgrade and inactive mock route 404.
+No gate commands were sent. Signed-in end-to-end control and physical movement
+remain to be checked by the owner while observing the gate.
+
+## Owner confirmation after deployment
+
+On 2026-12-04 the owner reported that the deployed application is working after
+installing the script bridge and deploying native control. This is owner-reported
+live acceptance; individual command results and movement traces were not captured
+by the assistant. The existing script's pending-timer behavior remains unchanged.

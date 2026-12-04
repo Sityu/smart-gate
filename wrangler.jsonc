@@ -15,6 +15,7 @@
   "vars": {
     "APP_ORIGIN": "https://smart-gate.access-hub.workers.dev",
     "GATE_DEVICE": "shelly",
+    "SHELLY_CONTROL_ENABLED": "true",
     "SHELLY_DEVICE_ID": "shelly1g3-d885ac029654",
   },
   "observability": { "enabled": true, "traces": { "enabled": true } },

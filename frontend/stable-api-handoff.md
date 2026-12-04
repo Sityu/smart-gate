@@ -1,15 +1,46 @@
 # UI handoff: stable API and mock/Shelly switching
 
-Prepared for the UI chat on 2026-12-04. This is the current backend contract;
-the original endpoint audit in `backend-integration-handoff.md` is historical.
-Shared checkout: `/Users/isandorfi/DEV/sityu/git/smart-gate`.
+> Current production — 2026-12-04, 19:55 Europe/Budapest: backend version
+> `9e93dd1e-5cd1-4e21-b94b-57868429f256` enables real full opening, STOP and pedestrian
+> control for existing gate controllers. The owner verified the installed native
+> script bridge. Frontend assets and secrets were preserved. The owner subsequently confirmed that the deployed application works. Earlier read-only/not-deployed notes below are historical.
+> See [hardware acceptance](../device/hardware-acceptance.md).
+
+## Partial opening update — 2026-12-04 (not deployed)
+
+The localhost HTTP approach was rejected by the physical device with HTTP 401;
+the inner request requires device authentication independently of the outer RPC.
+It is no longer used. No admin password is stored in the backend.
+
+Append [the native RPC bridge](../device/pedestrian-rpc-bridge.js) to the existing
+script 1 before enabling control. Firmware 2.2.0 supports the custom RPC handlers
+introduced in firmware 2.0.0. The backend invokes `Script.GatePedestrian {id:1}`
+over the authenticated outbound WebSocket. The bridge calls the existing
+`pedestrian()` function and forwards its response. The original HTTP endpoint,
+busy guard, two 500 ms pulses and 9,500 ms timer remain in the device script.
+
+ACK requires the bridge's code 202 and original accepted pedestrian response.
+Known pre-pulse busy/relay/status failures are definite failures; timeout, stopped
+script, first-pulse failure or malformed replies remain uncertain, with no replay.
+The script's second pulse is not awaited or scheduled by the backend. A separate
+STOP/full-opening pulse still does not cancel the original script's pending timer.
+
+The bridge also exposes read-only `Script.GatePedestrianStatus {id:1}`, returning
+`{bridge:1,busy:false,delay_ms:9500,pulse_sec:0.5}` when ready and idle. Installing
+it requires stopping, appending to, saving and restarting script 1 **only when no
+pedestrian sequence is pending**. Do not replace the script with the bridge alone.
+Neither the bridge nor the backend changes have been deployed. Control remains
+disabled until bridge readiness and the supervised hardware test are verified.
+
+References: [native script RPC handlers](https://shelly-api-docs.shelly.cloud/gen2/Scripts/APIs/RPCHandlers/),
+[firmware changelog](https://shelly-api-docs.shelly.cloud/gen2/changelog/).
 
 ## Objective and current progress
 
 Deployment update: production now selects the **read-only physical Shelly** in
 version `eb148297-6e36-4f38-b5c3-1495232e17e9` (2026-12-04). Local provisioning
 succeeded, and the owner confirmed live physical telemetry after the requested
-reboot at 19:13 Europe/Budapest. All control capabilities are false. Existing frontend assets
+reboot at 19:13 Europe/Budapest. All deployed control capabilities are false. The local backend now implements full opening and STOP behind `SHELLY_CONTROL_ENABLED=true`; this new code is not yet deployed. Existing frontend assets
 were preserved. See [the hardware acceptance record](../device/hardware-acceptance.md).
 The mock deployment evidence below is historical; local mock development remains
 available through `npm run dev` and `npm run mock:local`.
@@ -25,7 +56,7 @@ backend deployment was `fd267d48-5d88-46fe-a8f1-8dec4da57139` at
 backend tests and 100 frontend tests. Live checks verified protected stable and
 legacy status routes with the mock online. The updated cloud mock was subsequently
 restarted and returned fresh telemetry. Physical Shelly connectivity was later
-verified as noted above; real control remains disabled in both the HTTP API and device adapter.
+verified as noted above; real control remains disabled in production; the local opt-in behavior is described below.
 
 Frontend commit `f4a3762` already adds `activeGate` types, stable routes, partial
 opening, and device-scoped command state. Start from that implementation and
@@ -60,8 +91,7 @@ been deployed. Preserve other in-progress changes in this shared checkout.
 ```
 
 `main` is the stable logical route. `activeGate.device` identifies the selected
-source. In real mode it is `shelly`, `simulated` is false, permissions contain only
-`read`, and all three control capabilities are false. A mock reader also has only
+source. In real mode it is `shelly` and `simulated` is false. With physical control disabled, permissions contain only `read` and all capabilities are false. With `SHELLY_CONTROL_ENABLED=true`, full opening and STOP are supported, partial opening is supported through the installed script, and existing gate controllers receive `read` plus `control`. Permission belongs to the logical gate, not to the adapter. A mock reader also has only
 `read` permission, even though its device advertises control capabilities.
 `activeGate` is null for an invalid mode or a user without gate read permission.
 
@@ -140,7 +170,7 @@ terminal result immediately. Use command lookup only for pending/uncertain
 recovery; never introduce normal-path polling delay or automatic command replay.
 
 HTTP 401 means sign-in is needed. HTTP 403 `FORBIDDEN` means permission is absent;
-403 `CONTROL_DISABLED` is the real-mode write guard. HTTP 503
+403 `CONTROL_DISABLED` means the deployment has disabled physical writes. With control enabled and the bridge installed, physical pedestrian requests return the tracked acceptance of the device-local sequence. HTTP 503
 `DEVICE_NOT_CONFIGURED`/`MOCK_NOT_CONFIGURED` means configuration is unavailable.
 Disable controls and refresh discovery where appropriate; do not loop POST retries.
 
@@ -159,8 +189,7 @@ can receive a busy rejection while a prior request is awaiting ACK. Do not repor
 successful cancellation in that case, and do not queue or automatically retry it.
 An already acknowledged partial sequence does not occupy that in-flight slot.
 
-A mock disconnect cancels its pending second pulse. Real partial opening and
-cancellation are not validated or enabled. The existing last-trigger and recent
+A mock disconnect cancels its pending second pulse. Real partial opening now uses the native RPC bridge but is not yet hardware-verified or deployed. Pending-timer cancellation is not implemented. The physical adapter requires relay-off preflight for both full opening and STOP; an active relay gives `RELAY_ACTIVE`. A raced `was_on: true` acknowledgement becomes unknown, because no new pulse is established. STOP is the same pulse as full opening, not a guaranteed stop-only action in an unknown physical state. The installed local pedestrian timer is not cancelled by that pulse. The existing last-trigger and recent
 openings projections include acknowledged **full-opening** requests only; partial
 commands appear in general history. Do not fabricate a new last-opened timestamp
 from an animation or a partial ACK.
@@ -189,15 +218,15 @@ When user/device identity changes:
    its authorized, advertised capabilities. Real offline mode stays real/offline;
    there is no fallback to mock behavior.
 
-The current backend cannot enable real writes, but keep these rules so that future
-capability changes do not turn recovery into unintended cross-device dispatch.
+Enabling real writes must not turn recovery into unintended cross-device dispatch.
 
 ## UI acceptance checks and ownership
 
 - Mock controller: full opening, STOP and partial opening use stable routes;
   valid direct ACKs update feedback immediately and start only the correct animation.
 - Mock reader: telemetry works; every command remains disabled.
-- Real device: valid `simulated: false` status renders; every control stays disabled.
+- Real read-only deployment: valid `simulated: false` status renders; every control stays disabled.
+- Real control deployment: existing gate controllers can request full opening and STOP; partial opening invokes the existing script. Readers remain read-only. ACK means RPC acceptance, not observed gate movement.
 - Offline, stale, null discovery, 401 and permission changes disable controls
   without presenting cached mock data as current real telemetry.
 - Switching with a pending read, command or animation clears stale presentation

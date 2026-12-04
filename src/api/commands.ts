@@ -36,8 +36,8 @@ export function createCommandApi(gateway: CommandGateway) {
       if (c.req.method === 'POST' && gateway.controlEnabled === false)
         return c.json({ error: 'CONTROL_DISABLED' }, 403);
       if (
-        !user.canReadMock ||
-        (c.req.method === 'POST' && !user.canControlMock)
+        !user.canReadGate ||
+        (c.req.method === 'POST' && !user.canControlGate)
       )
         return c.json({ error: 'FORBIDDEN' }, 403);
       c.set('user', user);

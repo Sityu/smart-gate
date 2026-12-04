@@ -8,18 +8,21 @@ try {
     options: {
       email: { type: 'string' },
       revoke: { type: 'boolean', default: false },
-      'mock-control': { type: 'string' },
+      'gate-control': { type: 'string' },
+      'mock-control': { type: 'string' }, // Legacy CLI alias.
     },
   });
   if (!values.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email))
     throw new Error('Email required');
-  const control = values['mock-control'];
+  const control = values['gate-control'] ?? values['mock-control'];
+  if (values['gate-control'] && values['mock-control'])
+    throw new Error('Use one control option');
   if (
     control !== undefined &&
     (!['grant', 'revoke'].includes(control) || values.revoke)
   )
     throw new Error(
-      'Use --mock-control grant or --mock-control revoke separately from --revoke',
+      'Use --gate-control grant or --gate-control revoke separately from --revoke',
     );
   const base = 'https://smart-gate.access-hub.workers.dev';
   const vars = parseEnv(
@@ -28,7 +31,7 @@ try {
   if (!/^[a-f0-9]{64}$/.test(vars.AUTH_ADMIN_TOKEN ?? ''))
     throw new Error('Run auth:setup');
   const response = await fetch(
-    `${base}/api/v1/admin/${control ? 'mock-control' : values.revoke ? 'revoke' : 'invites'}`,
+    `${base}/api/v1/admin/${control ? 'gate-control' : values.revoke ? 'revoke' : 'invites'}`,
     {
       method: 'POST',
       headers: {
@@ -46,7 +49,7 @@ try {
   if (!response.ok) throw new Error('Admin request failed');
   if (control)
     console.log(
-      `Mock-control permission ${control === 'grant' ? 'granted' : 'revoked'}.`,
+      `Gate-control permission ${control === 'grant' ? 'granted' : 'revoked'}.`,
     );
   else if (values.revoke)
     console.log(
@@ -78,7 +81,7 @@ try {
   }
 } catch {
   console.error(
-    'Auth administration failed. Check --email, optional --mock-control grant|revoke, local auth setup, and the deployed backend. No credential values are logged.',
+    'Auth administration failed. Check --email, optional --gate-control grant|revoke, local auth setup, and the deployed backend. No credential values are logged.',
   );
   process.exitCode = 1;
 }

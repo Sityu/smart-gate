@@ -534,7 +534,7 @@ it('migrates existing sessions without granting control and preserves an explici
   const { session, email } = await user(false);
   const auth = env.HOUSEHOLD_AUTH.getByName('home');
   await runInDurableObject(auth, (_instance, ctx) => {
-    ctx.storage.sql.exec('ALTER TABLE users DROP COLUMN can_control_mock');
+    ctx.storage.sql.exec('ALTER TABLE users DROP COLUMN can_control_gate');
   });
   await evictDurableObject(auth);
   const readonly = await call('/api/v1/me', undefined, session);
@@ -699,7 +699,7 @@ it('returns the ten latest acknowledged openings while offline, excluding other 
     env.HOUSEHOLD_AUTH.getByName('home'),
     (_instance, ctx) => {
       ctx.storage.sql.exec(
-        'UPDATE users SET can_read_mock=0 WHERE id=?',
+        'UPDATE users SET can_read_gate=0 WHERE id=?',
         firstUser.user.id,
       );
     },

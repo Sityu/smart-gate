@@ -40,8 +40,8 @@ export type CommandGateway = {
   session: (request: Request) => Promise<{
     id: string;
     email: string;
-    canReadMock: boolean;
-    canControlMock: boolean;
+    canReadGate: boolean;
+    canControlGate: boolean;
   } | null>;
   submit: (input: CommandInput) => Promise<CommandReply>;
   command: (id: string) => Promise<Command | null>;

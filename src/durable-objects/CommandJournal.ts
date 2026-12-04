@@ -107,7 +107,11 @@ export class CommandJournal {
       id,
     );
   }
-  admit(input: CommandInput, online: boolean): CommandReply {
+  admit(
+    input: CommandInput,
+    online: boolean,
+    unsupportedReason?: string,
+  ): CommandReply {
     const existing = this.sql
       .exec<CommandRow>(
         'SELECT * FROM commands WHERE actor_id=? AND idempotency_key=?',
@@ -149,9 +153,9 @@ export class CommandJournal {
       state = 'expired';
       reason = 'COMMAND_EXPIRED';
       status = 410;
-    } else if (input.intent === 'pedestrian' && this.mode !== 'mock') {
+    } else if (unsupportedReason) {
       state = 'rejected';
-      reason = 'PEDESTRIAN_NOT_SUPPORTED';
+      reason = unsupportedReason;
       status = 422;
     } else if (!online) {
       state = 'rejected';

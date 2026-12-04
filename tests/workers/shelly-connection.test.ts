@@ -1,106 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
-import { evictDurableObject, reset, runInDurableObject } from 'cloudflare:test';
-import { afterEach, expect, it } from 'vitest';
-import { passkey } from '../helpers/passkey';
-
-const deviceId = 'shelly1g3-012345abcdef';
-const sockets: WebSocket[] = [];
-const cookie = (response: Response) =>
-  response.headers.get('Set-Cookie')!.split(';')[0];
-function call(path: string, session?: string, body?: unknown, admin = false) {
-  return exports.default.fetch(`https://example.com${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {
-      ...(session ? { Cookie: session } : {}),
-      ...(body === undefined
-        ? {}
-        : {
-            Origin: 'https://example.com',
-            'Content-Type': 'application/json',
-            'Idempotency-Key': crypto.randomUUID(),
-          }),
-      ...(admin ? { Authorization: `Bearer ${'3'.repeat(64)}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-}
-async function user() {
-  const email = 'reader@example.invalid';
-  const invited = await call(
-    '/api/v1/admin/invites',
-    undefined,
-    { email },
-    true,
-  );
-  const { token } = await invited.json<{ token: string }>();
-  const options = await call('/api/v1/auth/register/options', undefined, {
-    token,
-  });
-  const { challenge } = await options.json<{ challenge: string }>();
-  const key = await passkey();
-  const registered = await call(
-    '/api/v1/auth/register/verify',
-    cookie(options),
-    await key.registration(challenge),
-  );
-  expect(registered.status).toBe(200);
-  await call(
-    '/api/v1/admin/mock-control',
-    undefined,
-    { email, enabled: true },
-    true,
-  );
-  return cookie(registered);
-}
-async function device(token = '4'.repeat(64), identity = deviceId) {
-  const upgraded = await exports.default.fetch(
-    'https://example.com/devices/shelly/connect',
-    { headers: { Upgrade: 'websocket' } },
-  );
-  expect(upgraded.status).toBe(101);
-  const socket = upgraded.webSocket!;
-  sockets.push(socket);
-  const methods: string[] = [];
-  const closed = new Promise<CloseEvent>((resolve) =>
-    socket.addEventListener('close', resolve, { once: true }),
-  );
-  socket.addEventListener('message', (event) => {
-    const request = JSON.parse(String(event.data));
-    methods.push(request.method);
-    const result =
-      request.method === 'KVS.Get'
-        ? { value: token, etag: 'synthetic' }
-        : request.method === 'Shelly.GetDeviceInfo'
-          ? { id: identity, ver: 'synthetic-firmware' }
-          : {
-              'switch:0': { output: false, temperature: { tC: 25 } },
-              wifi: { rssi: -60 },
-            };
-    socket.send(
-      JSON.stringify({
-        id: request.id,
-        src: identity,
-        dst: request.src,
-        result,
-      }),
-    );
-  });
-  socket.accept();
-  return { socket, methods, closed };
-}
-async function online(session: string) {
-  await expect
-    .poll(async () => {
-      const response = await call('/api/v1/gates/main/status', session);
-      await response.arrayBuffer();
-      return response.status;
-    })
-    .toBe(200);
-}
-afterEach(async () => {
-  for (const socket of sockets.splice(0)) socket.close();
-  await reset();
-});
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
+import { expect, it } from 'vitest';
+import { call, user, device, online, deviceId } from '../helpers/shelly-cloud';
 
 it('reads the configured real identity through native RPC and preserves it over hibernation', async () => {
   const session = await user();
@@ -236,3 +137,42 @@ it('keeps simulated history outside the real device journal', async () => {
   ).toEqual({ openings: [] });
   expect((await call(`/api/v1/commands/${id}`, session)).status).toBe(404);
 });
+
+it.each([true, false])(
+  'migrates legacy permission names without changing access (control=%s)',
+  async (control) => {
+    const session = await user(control);
+    const auth = env.HOUSEHOLD_AUTH.getByName('home');
+    await runInDurableObject(auth, (_instance, state) => {
+      const names = state.storage.sql
+        .exec<{ name: string }>('PRAGMA table_info(users)')
+        .toArray()
+        .map((row) => row.name);
+      if (names.includes('can_read_gate'))
+        state.storage.sql.exec(
+          'ALTER TABLE users RENAME COLUMN can_read_gate TO can_read_mock',
+        );
+      if (names.includes('can_control_gate'))
+        state.storage.sql.exec(
+          'ALTER TABLE users RENAME COLUMN can_control_gate TO can_control_mock',
+        );
+    });
+    await evictDurableObject(auth);
+    const names = await runInDurableObject(auth, (_instance, state) =>
+      state.storage.sql
+        .exec<{ name: string }>('PRAGMA table_info(users)')
+        .toArray()
+        .map((row) => row.name),
+    );
+    expect(names).toContain('can_read_gate');
+    expect(names).toContain('can_control_gate');
+    expect(names).not.toContain('can_control_mock');
+    const me = await (
+      await call('/api/v1/me', session)
+    ).json<{ user: { id: string } }>();
+    expect(await auth.canControlGate(me.user.id)).toBe(control);
+    await evictDurableObject(auth);
+    expect(await auth.canControlGate(me.user.id)).toBe(control);
+    expect((await call('/api/v1/me', session)).status).toBe(200);
+  },
+);

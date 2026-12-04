@@ -1,5 +1,11 @@
 # smartGate
 
+> Current production — 2026-12-04, 19:55 Europe/Budapest: backend version
+> `9e93dd1e-5cd1-4e21-b94b-57868429f256` enables real full opening, STOP and pedestrian
+> control for existing gate controllers. The owner verified the installed native
+> script bridge. Frontend assets and secrets were preserved. The owner subsequently confirmed that the deployed application works. Earlier read-only/not-deployed notes below are historical.
+> See [hardware acceptance](device/hardware-acceptance.md).
+
 Backend-first gate control for a Shelly 1 Gen3 and BFT ALPHA. The initial software
 foundation uses TypeScript, Hono, Cloudflare Workers, and a SQLite-backed Durable
 Object. Recurring cloud cost must stay at 0 HUF on verified Free plans.
@@ -9,8 +15,7 @@ Object. Recurring cloud cost must stay at 0 HUF on verified Free plans.
 The public `GET /health` endpoint reports the API process, not device connectivity
 or physical gate state. The backend now has a shared device interface, configurable
 mock/Shelly connections, and stable `/api/v1/gates/main/...` routes. Mock controls
-include full opening, STOP, and simulated partial opening; real Shelly mode is
-read-only. See [connection modes and the UI integration contract](device/connection-modes.md).
+include full opening, STOP, and simulated partial opening. Real Shelly control now supports full opening, STOP and the installed pedestrian script behind a deployment setting; production remains read-only. See [connection modes and the UI integration contract](device/connection-modes.md).
 Production selects the physical Shelly in read-only mode as of 2026-12-04,
 version `eb148297-6e36-4f38-b5c3-1495232e17e9`. Its script export and local connection
 configuration are verified. After the requested reboot, the owner confirmed

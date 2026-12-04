@@ -8,11 +8,14 @@ export type GateCapabilities = {
   partialOpening: boolean;
 };
 
-export function capabilitiesFor(mode: DeviceMode): GateCapabilities {
+export function capabilitiesFor(
+  mode: DeviceMode,
+  physicalControl = false,
+): GateCapabilities {
   return {
-    fullOpening: mode === 'mock',
-    stop: mode === 'mock',
-    partialOpening: mode === 'mock',
+    fullOpening: mode === 'mock' || physicalControl,
+    stop: mode === 'mock' || physicalControl,
+    partialOpening: mode === 'mock' || physicalControl,
   };
 }
 
@@ -20,7 +23,7 @@ export function capabilitiesFor(mode: DeviceMode): GateCapabilities {
 export interface GateDevice {
   readonly capabilities: GateCapabilities;
   readStatus(): ReturnType<typeof readShellyStatus>;
-  readRelay(): Promise<Record<string, unknown>>;
+  preflight(intent: CommandIntent): Promise<void>;
   execute(intent: CommandIntent): Promise<void>;
   receive(frame: string): void;
   disconnect(): void;

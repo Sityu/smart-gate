@@ -37,8 +37,8 @@ export type SessionUser = {
   id: string;
   email: string;
   name: string | null;
-  canReadMock: boolean;
-  canControlMock: boolean;
+  canReadGate: boolean;
+  canControlGate: boolean;
 };
 const failure = (status: number, error: string): AuthReply => ({
   status,
@@ -71,21 +71,37 @@ export class HouseholdAuth extends DurableObject<Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, can_read_mock INTEGER NOT NULL DEFAULT 1);
+      CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, can_read_gate INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS credentials (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, public_key TEXT NOT NULL, counter INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS invitations (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS ceremonies (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, challenge TEXT NOT NULL, invite_hash TEXT, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL);
     `);
+    // Existing grants belong to the same logical gate. Preserve them when
+    // removing the original mock-specific schema names; no new grant is added.
+    this.ctx.storage.transactionSync(() => {
+      const columns = this.sql
+        .exec<{ name: string }>('PRAGMA table_info(users)')
+        .toArray()
+        .map((column) => column.name);
+      if (columns.includes('can_read_mock'))
+        this.sql.exec(
+          'ALTER TABLE users RENAME COLUMN can_read_mock TO can_read_gate',
+        );
+      if (columns.includes('can_control_mock'))
+        this.sql.exec(
+          'ALTER TABLE users RENAME COLUMN can_control_mock TO can_control_gate',
+        );
+    });
     if (
       !this.sql
         .exec<{ name: string }>('PRAGMA table_info(users)')
         .toArray()
-        .some((column) => column.name === 'can_control_mock')
+        .some((column) => column.name === 'can_control_gate')
     )
       this.sql.exec(
-        'ALTER TABLE users ADD COLUMN can_control_mock INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE users ADD COLUMN can_control_gate INTEGER NOT NULL DEFAULT 0',
       );
     if (
       !this.sql
@@ -159,23 +175,23 @@ export class HouseholdAuth extends DurableObject<Env> {
     });
     return { status: 200, body: { revoked: true } };
   }
-  setMockControl(value: unknown, enabled: unknown): AuthReply {
+  setGateControl(value: unknown, enabled: unknown): AuthReply {
     const email = emailAddress(value);
     if (!email || typeof enabled !== 'boolean')
       return failure(400, 'INVALID_REQUEST');
     const changed = this.sql
       .exec(
-        'UPDATE users SET can_control_mock=? WHERE email=? AND revoked=0 RETURNING id',
+        'UPDATE users SET can_control_gate=? WHERE email=? AND revoked=0 RETURNING id',
         enabled ? 1 : 0,
         email,
       )
       .toArray();
     if (!changed.length) return failure(404, 'USER_NOT_FOUND');
-    return { status: 200, body: { canControlMock: enabled } };
+    return { status: 200, body: { canControlGate: enabled } };
   }
-  canControlMock(userId: string): boolean {
+  canControlGate(userId: string): boolean {
     const user = this.user(userId);
-    return !!user?.canReadMock && user.canControlMock;
+    return !!user?.canReadGate && user.canControlGate;
   }
   private invitation(hash: string) {
     return this.sql
@@ -388,10 +404,10 @@ export class HouseholdAuth extends DurableObject<Env> {
         id: string;
         email: string;
         name: string | null;
-        can_read_mock: number;
-        can_control_mock: number;
+        can_read_gate: number;
+        can_control_gate: number;
       }>(
-        'SELECT id,email,name,can_read_mock,can_control_mock FROM users WHERE id=? AND revoked=0',
+        'SELECT id,email,name,can_read_gate,can_control_gate FROM users WHERE id=? AND revoked=0',
         id,
       )
       .toArray()[0];
@@ -400,8 +416,8 @@ export class HouseholdAuth extends DurableObject<Env> {
           id: row.id,
           email: row.email,
           name: row.name,
-          canReadMock: row.can_read_mock === 1,
-          canControlMock: row.can_control_mock === 1,
+          canReadGate: row.can_read_gate === 1,
+          canControlGate: row.can_control_gate === 1,
         }
       : null;
   }
