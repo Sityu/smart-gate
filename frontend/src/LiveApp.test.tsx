@@ -249,6 +249,60 @@ it('clears and aborts old history on a device switch and reads history for the n
   );
 });
 
+it.each([
+  [-55, 'Strong'],
+  [-67, 'Good'],
+  [-75, 'Weak'],
+  [-86, 'Very weak'],
+])(
+  'shows device Wi-Fi strength at %s dBm next to the temperature',
+  async (rssi, strength) => {
+    statusBody = { ...telemetry, wifiRssi: rssi };
+    renderLive();
+    await advance();
+    const label = `Wi-Fi signal: ${strength} (${rssi} dBm)`;
+    const wifi = screen.getByRole('img', { name: label });
+    expect(wifi).toHaveAttribute('title', label);
+    expect(screen.getByLabelText('Device temperature').nextElementSibling).toBe(
+      wifi,
+    );
+    expect(wifi.closest('header')).not.toBeNull();
+  },
+);
+
+it('marks cached Wi-Fi signal unavailable when the device goes offline', async () => {
+  renderLive();
+  await advance();
+  expect(screen.getByRole('img', { name: /Wi-Fi signal:/ })).toBeVisible();
+  statusCode = 503;
+  statusBody = { error: 'DEVICE_OFFLINE' };
+  await advance(30_000);
+  expect(screen.getByRole('img', { name: /Wi-Fi/ })).toHaveAccessibleName(
+    'Wi-Fi signal unavailable · Last reported: -60 dBm',
+  );
+});
+
+it('does not show stale Wi-Fi signal as a current reading', async () => {
+  renderLive();
+  await advance();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  await advance(45_000);
+  expect(screen.getByRole('img', { name: /Wi-Fi/ })).toHaveAccessibleName(
+    'Wi-Fi signal unavailable · Last reported: -60 dBm',
+  );
+});
+
+it('shows Wi-Fi signal as unavailable before any telemetry arrives', async () => {
+  statusCode = 503;
+  statusBody = { error: 'DEVICE_OFFLINE' };
+  renderLive();
+  await advance();
+  expect(screen.getByRole('img', { name: /Wi-Fi/ })).toHaveAccessibleName(
+    'Wi-Fi signal unavailable',
+  );
+});
+
 it('does not overlap a pending read and aborts it on unmount', async () => {
   let requestSignal: AbortSignal | undefined;
   vi.stubGlobal(

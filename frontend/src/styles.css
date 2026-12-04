@@ -558,6 +558,28 @@ h1 {
   row-gap: 4px;
   margin: 0;
 }
+.temperature-and-wifi {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.wifi-signal {
+  display: inline-grid;
+  align-items: center;
+  flex: none;
+  width: 16px;
+  height: 22.5px;
+  color: #bcc3ce;
+}
+.wifi-signal svg {
+  grid-area: 1 / 1;
+}
+.wifi-inactive {
+  opacity: 0.2;
+}
+.wifi-unavailable {
+  opacity: 0.5;
+}
 .temperature-summary {
   display: grid;
   grid-template-columns: 18px auto;

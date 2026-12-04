@@ -13,6 +13,7 @@ import { SlidingGate } from './SlidingGate';
 import { isOpenCountdown } from './useGateAnimation';
 import { OpeningTime } from './OpeningTime';
 import { AccountMenu } from './AccountMenu';
+import { WifiSignal } from './WifiSignal';
 import type { OpeningEntry } from './api';
 import { demoDurationMs } from './demo';
 import type { useGateDemo } from './useGateDemo';
@@ -144,20 +145,31 @@ export function GateScreen({
               'No observation yet'
             )}
           </span>
-          <div
-            className="temperature-summary"
-            aria-label="Device temperature"
-            title="Device temperature"
-          >
-            <Thermometer size={18} aria-hidden="true" />
-            <span>
-              {temperature === undefined
-                ? 'Unavailable'
-                : `${temperature.toFixed(1)} °C`}
-            </span>
-            {temperature !== undefined && (stale || observation?.issue) && (
-              <span className="detail-note">Last known</span>
-            )}
+          <div className="temperature-and-wifi">
+            <div
+              className="temperature-summary"
+              aria-label="Device temperature"
+              title="Device temperature"
+            >
+              <Thermometer size={18} aria-hidden="true" />
+              <span>
+                {temperature === undefined
+                  ? 'Unavailable'
+                  : `${temperature.toFixed(1)} °C`}
+              </span>
+              {temperature !== undefined && (stale || observation?.issue) && (
+                <span className="detail-note">Last known</span>
+              )}
+            </div>
+            <WifiSignal
+              rssi={observation?.telemetry?.wifiRssi}
+              current={
+                !refreshing &&
+                !stale &&
+                !observation?.issue &&
+                observation?.device === 'online'
+              }
+            />
           </div>
           <dl className="last-opened" aria-label={historyLabel}>
             <dt title={historyLabel}>
