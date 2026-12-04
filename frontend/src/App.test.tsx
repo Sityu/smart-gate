@@ -56,6 +56,27 @@ afterEach(() => {
 
 describe('gate controls', () => {
   it.each([
+    [0, 28_000],
+    [1, 3_300],
+  ])(
+    'labels a closing request after opening control %s in the demo',
+    async (index, duration) => {
+      render(<App />);
+      await advance();
+      fireEvent.click(buttons()[index]);
+      await advance(duration);
+      fireEvent.click(buttons()[0]);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Sending closing request',
+      );
+      await advance(1_000);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Closing request acknowledged.',
+      );
+    },
+  );
+
+  it.each([
     [0, 0, 28_000, 1],
     [1, 0, 3_300, 0.22],
   ])(
@@ -157,7 +178,7 @@ describe('gate controls', () => {
     [/Partial opening/i, 3_300, 0.22],
     [/Full opening/i, 28_000, 1],
   ] as const)(
-    'animates %s, holds open for 42 seconds, then closes',
+    'animates %s, holds open for 44 seconds, then closes',
     async (name, duration, target) => {
       render(<App />);
       await advance();
@@ -170,10 +191,10 @@ describe('gate controls', () => {
       await advance(duration / 2);
       expect(Number(leaf().getAttribute('data-position'))).toBeCloseTo(target);
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-        /closes in 42s/i,
+        /closes in 44s/i,
       );
-      expect(screen.getAllByText(/closes in 42s/i)).toHaveLength(1);
-      await advance(41_900);
+      expect(screen.getAllByText(/closes in 44s/i)).toHaveLength(1);
+      await advance(43_900);
       expect(Number(leaf().getAttribute('data-position'))).toBeCloseTo(target);
       await advance(100 + target * 14_000);
       expect(Number(leaf().getAttribute('data-position'))).toBeCloseTo(
@@ -226,7 +247,7 @@ describe('gate controls', () => {
       buttons().forEach((button) =>
         expect(button).toHaveAttribute('aria-disabled', 'false'),
       );
-      await advance(42_000);
+      await advance(44_000);
       expect(screen.getByTestId('sliding-gate-leaf')).toHaveStyle({
         transform: 'translateX(0px)',
       });
@@ -253,7 +274,7 @@ describe('gate controls', () => {
       expect(active).toHaveAttribute('aria-busy', 'false');
       expect(stop).toHaveAttribute('aria-disabled', 'true');
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-        /closes in 42s/i,
+        /closes in 44s/i,
       );
       expectCloseAvailable();
     },
@@ -276,7 +297,7 @@ describe('gate controls', () => {
       await advance(duration);
       expectCloseAvailable();
       expect(stop).toHaveAttribute('aria-disabled', 'false');
-      await advance(42_000 + (index === 0 ? 28_000 : 6_160) - 100);
+      await advance(44_000 + (index === 0 ? 28_000 : 6_160) - 100);
       expectUnavailable();
       fireEvent.click(buttons()[1 - index]);
       expect(stop).toHaveAttribute('aria-disabled', 'false');
@@ -288,7 +309,7 @@ describe('gate controls', () => {
     },
   );
 
-  it.each([3_000, 70_000])(
+  it.each([3_000, 72_000])(
     'allows STOP at %sms and enables car closing immediately',
     async (elapsed) => {
       render(<App />);
@@ -301,9 +322,9 @@ describe('gate controls', () => {
         .getByTestId('sliding-gate-leaf')
         .getAttribute('data-position');
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-        /closes in 42s/i,
+        /closes in 44s/i,
       );
-      await advance(41_900);
+      await advance(43_900);
       expect(screen.getByTestId('sliding-gate-leaf')).toHaveAttribute(
         'data-position',
         position,
@@ -506,7 +527,7 @@ describe('gate controls', () => {
     await advance(1);
     expect(gate).toHaveAttribute('aria-busy', 'false');
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-      /closes in 42s/i,
+      /closes in 44s/i,
     );
     expectCloseAvailable();
     fireEvent.click(pedestrian);
@@ -545,7 +566,7 @@ describe('gate controls', () => {
     await advance(500);
     expect(active).toHaveAttribute('aria-busy', 'false');
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
-      /closes in 42s/i,
+      /closes in 44s/i,
     );
     expect(screen.getByLabelText('Gate illustration')).not.toHaveTextContent(
       /Opening ·/i,

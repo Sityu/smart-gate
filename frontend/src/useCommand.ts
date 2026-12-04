@@ -9,6 +9,8 @@ import type {
 
 type Entry = {
   request: CommandRequest;
+  // Display context only; closing still uses the full_open wire intent.
+  closing?: boolean;
   command?: CommandResult;
   phase: 'sending' | 'polling' | 'checking' | 'uncertain' | 'complete';
   error?: string;
@@ -45,6 +47,7 @@ function restore(
         : undefined;
     return {
       request: { ...entry.request, device: gate.device },
+      closing: intent === 'full_open' && entry.closing === true,
       command,
       phase: command ? 'polling' : 'uncertain',
     };
@@ -116,6 +119,7 @@ export function useCommand(
       if (!mounted.current) return;
       update({
         request: next.request,
+        closing: next.closing,
         command,
         phase: isPending(command) ? 'polling' : 'complete',
         authError: command.reason === 'CONTROL_REVOKED' ? 403 : undefined,
@@ -160,7 +164,7 @@ export function useCommand(
     return () => clearInterval(timer);
   }, [entry]);
 
-  function send() {
+  function send(closing = false) {
     if (
       !userId ||
       !gate ||
@@ -170,6 +174,7 @@ export function useCommand(
     )
       return;
     const next: Entry = {
+      closing: intent === 'full_open' && closing,
       request: {
         userId,
         device: gate.device,

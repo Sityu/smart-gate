@@ -23,7 +23,9 @@ export function useGateDemo(scenario: Scenario) {
     [],
   );
 
-  function showCommandFeedback(action: 'Opening' | 'Partial opening' | 'STOP') {
+  function showCommandFeedback(
+    action: 'Opening' | 'Closing' | 'Partial opening' | 'STOP',
+  ) {
     feedbackTimers.current.forEach(clearTimeout);
     setFeedback({
       message: `Sending ${action === 'STOP' ? action : action.toLowerCase()} request…`,
@@ -109,7 +111,11 @@ export function useGateDemo(scenario: Scenario) {
     if (!canSimulate) return;
     if (!animation.start(nextAction)) return;
     showCommandFeedback(
-      nextAction === 'pedestrian' ? 'Partial opening' : 'Opening',
+      animation.canClose
+        ? 'Closing'
+        : nextAction === 'pedestrian'
+          ? 'Partial opening'
+          : 'Opening',
     );
   }
 

@@ -11,8 +11,9 @@ const partialOpeningMs = 9_500;
 function commandFeedback(
   entry: NonNullable<ReturnType<typeof useCommand>['entry']>,
 ): { message: string; tone: FeedbackTone } {
-  const action =
-    entry.request.intent === 'stop'
+  const action = entry.closing
+    ? 'Closing'
+    : entry.request.intent === 'stop'
       ? 'STOP'
       : entry.request.intent === 'pedestrian'
         ? 'Partial opening'
@@ -203,7 +204,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
       const commandIntent = partial ? 'pedestrian' : 'full_open';
       setLastOpening(commandIntent);
       setLastIntent(commandIntent);
-      (partial ? partialOpening : fullOpening).send();
+      (partial ? partialOpening : fullOpening).send(animation.canClose);
     }
   }
   let feedback = live.canControl ? '' : live.message;
@@ -307,7 +308,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
               disabled={!fullOpening.canCheck}
               aria-busy={fullOpening.entry.phase === 'checking'}
             >
-              Check opening request
+              Check {fullOpening.entry.closing ? 'closing' : 'opening'} request
             </button>
           )}
           {(partialOpening.entry?.phase === 'uncertain' ||

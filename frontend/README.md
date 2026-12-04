@@ -43,15 +43,15 @@ expiry. The backend returns the terminal outcome in the original POST response,
 so normal commands need no result polling. A pending duplicate or restored command
 is queried once per second while visible, without overlapping reads.
 Both opening controls stay disabled during opening and closing. During the
-42-second hold, the car button becomes a closing control once the opening request is
+44-second hold, the car button becomes a closing control once the opening request is
 acknowledged. Closing requires the full-opening capability; on-foot remains disabled.
 STOP stays available during this cycle with fresh online status and
 control permission. While opening or closing, it pauses the illustration and
-enables car closing and starts a fresh 42-second countdown, then closes
+enables car closing and starts a fresh 44-second countdown, then closes
 from the paused position. Pressing the car control during that countdown closes immediately
 instead of opening further.
 Only after opening finishes,
-during the 42-second hold, it starts closing immediately; opening controls remain
+during the 44-second hold, it starts closing immediately; opening controls remain
 locked until closing finishes or is paused. A rejected STOP restores the previous timeline so
 it can be tried again explicitly. Backend busy/relay-active rejections are never
 queued or retried automatically. This UI state cannot detect motion started
@@ -70,6 +70,11 @@ another device are never replayed. Legacy requests without a source are mock-onl
 request**; this explicit action reuses the original key and unchanged expiry/body.
 There is no automatic POST replay, offline queue, or new-key retry. If the browser
 cannot store the original request before dispatch, it does not send the command.
+
+Closing through the car control is labeled as a closing request throughout
+sending, acknowledgement, failure and explicit recovery, including after reload.
+This display context does not change the backend request or its idempotency key.
+The local demo uses the same opening/closing wording.
 
 The opening/closing label and countdown sit above the gate illustration.
 Command feedback sits between the gate illustration and the opening controls,
@@ -196,15 +201,15 @@ commands build and serve the combined frontend and backend.
 - Both buttons work after the simulated status loads. These are browser timers,
   not device commands; they never claim physical motion. Full opening takes
   28 seconds and the 22% partial opening takes 3.3 seconds, followed by a
-  42-second hold. Full closing takes 28 seconds; partial closing scales with the distance. Repeated taps are
+  44-second hold. Full closing takes 28 seconds; partial closing scales with the distance. Repeated taps are
   ignored during movement, while keyboard focus stays on the pressed button.
   The car control closes immediately during the hold; both open normally again
   once the illustration closes.
 - **STOP** remains available throughout the cycle while the device has a fresh
   online observation. During movement it pauses the illustration and immediately
-  enables car closing, with a new 42-second countdown before closing
+  enables car closing, with a new 44-second countdown before closing
   from that position. After opening is complete, pressing STOP during
-  the 42-second hold starts closing immediately. This preview never sends hardware commands or
+  the 44-second hold starts closing immediately. This preview never sends hardware commands or
   claims that the real gate stopped.
 - Developer scenarios are available through URLs, without extra screen controls:
   `/?scenario=loading`, `stale`, `offline`, `unauthorized`, `busy`, `timeout` or
@@ -251,8 +256,8 @@ visible. Icons replace the former On foot and By car headings.
 ## Code boundaries
 
 The sliding-gate illustration opens to 22% in 3.3 seconds or fully in 28 seconds,
-holds for 42 seconds, then slides closed (28 seconds for the full travel). STOP
-pauses movement for 42 seconds, or closes immediately when pressed during the completed-opening hold;
+holds for 44 seconds, then slides closed (28 seconds for the full travel). STOP
+pauses movement for 44 seconds, or closes immediately when pressed during the completed-opening hold;
 the car control closes during the hold or from the paused position. Both controls open normally again
 once the illustration has closed. This is only an
 animation: it does not report physical position or send an automatic close request.
