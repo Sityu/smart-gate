@@ -634,12 +634,12 @@ h1 {
   .site-header {
     width: calc(100% - 32px);
     gap: 8px;
-    padding: 16px 0;
+    padding: 18px 0;
   }
   .account-name,
   .temperature-summary,
   .last-opened {
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
   }
   .account-menu-toggle {
     width: 44px;
@@ -647,22 +647,22 @@ h1 {
   }
   .device-connection {
     column-gap: 8px;
-    grid-template-columns: 10px auto auto;
+    grid-template-columns: 11px auto auto;
   }
   .connection-indicator {
-    width: 10px;
-    height: 10px;
+    width: 11px;
+    height: 11px;
   }
   .temperature-summary {
-    grid-template-columns: 16px auto;
+    grid-template-columns: 17px auto;
   }
   .temperature-summary svg,
   .last-opened svg {
-    width: 16px;
-    height: 16px;
+    width: 17px;
+    height: 17px;
   }
   .opening-time summary::before {
-    left: -17px;
+    left: -18px;
   }
 }
 @media (max-height: 740px) {
