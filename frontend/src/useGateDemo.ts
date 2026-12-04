@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { readDemoStatus, staleAfterMs } from './demo';
 import type { GateObservation, Scenario } from './demo';
 import { useGateAnimation } from './useGateAnimation';
@@ -10,6 +10,37 @@ export function useGateDemo(scenario: Scenario) {
   const [refreshing, setRefreshing] = useState(true);
   const [now, setNow] = useState(Date.now);
   const animation = useGateAnimation();
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    tone: 'pending' | 'success';
+  } | null>(null);
+  const feedbackTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(
+    () => () => {
+      feedbackTimers.current.forEach(clearTimeout);
+    },
+    [],
+  );
+
+  function showCommandFeedback(action: 'Opening' | 'Partial opening' | 'STOP') {
+    feedbackTimers.current.forEach(clearTimeout);
+    setFeedback({
+      message: `Sending ${action === 'STOP' ? action : action.toLowerCase()} request…`,
+      tone: 'pending',
+    });
+    feedbackTimers.current = [
+      setTimeout(
+        () =>
+          setFeedback({
+            message: `${action} request acknowledged.`,
+            tone: 'success',
+          }),
+        1_000,
+      ),
+      setTimeout(() => setFeedback(null), 5_000),
+    ];
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,13 +103,18 @@ export function useGateDemo(scenario: Scenario) {
     if (intent === 'stop') {
       if (!animation.active || Date.now() >= animation.endsAt) return;
       animation.pressStop();
+      showCommandFeedback('STOP');
       return;
     }
     if (!canSimulate) return;
     animation.start(nextAction);
+    showCommandFeedback(
+      nextAction === 'pedestrian' ? 'Partial opening' : 'Opening',
+    );
   }
 
   return {
+    ...(feedback ? { feedback } : {}),
     observation,
     refreshing,
     stale,

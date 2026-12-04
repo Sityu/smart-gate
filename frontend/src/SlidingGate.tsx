@@ -20,6 +20,9 @@ export function SlidingGate({ frame }: { frame: GateFrame }) {
 
   return (
     <figure className="sliding-gate" aria-label="Gate illustration">
+      <figcaption aria-live="polite" aria-atomic="true">
+        {caption}
+      </figcaption>
       <svg viewBox="12 0 336 76" fill="none" aria-hidden="true">
         <defs>
           <clipPath id={clipId}>
@@ -72,9 +75,6 @@ export function SlidingGate({ frame }: { frame: GateFrame }) {
           <circle className="gate-lamp" cx="269" cy="7" r="2" />
         </g>
       </svg>
-      <figcaption aria-live="polite" aria-atomic="true">
-        {caption}
-      </figcaption>
     </figure>
   );
 }

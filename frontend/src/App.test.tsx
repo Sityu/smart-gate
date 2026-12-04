@@ -50,6 +50,58 @@ afterEach(() => {
 
 describe('gate controls', () => {
   it.each([
+    [
+      /Partial opening/i,
+      /sending partial opening/i,
+      /partial opening request acknowledged/i,
+    ],
+    [/Full opening/i, /sending opening/i, /opening request acknowledged/i],
+  ])(
+    'shows local command feedback for %s and clears success',
+    async (control, sending, acknowledged) => {
+      const view = render(<App />);
+      await advance();
+      fireEvent.click(screen.getByRole('button', { name: control }));
+      expect(screen.getByRole('status')).toHaveTextContent(sending);
+      expect(screen.getByRole('status')).toHaveAttribute(
+        'data-tone',
+        'pending',
+      );
+      await advance(1_000);
+      expect(screen.getByRole('status')).toHaveTextContent(acknowledged);
+      expect(screen.getByRole('status')).toHaveAttribute(
+        'data-tone',
+        'success',
+      );
+      await advance(4_000);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('replaces opening feedback with STOP feedback and ignores unavailable controls', async () => {
+    render(<App />);
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name: /Full opening/i }));
+    await advance(500);
+    fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
+    expect(screen.getByRole('status')).toHaveTextContent(/sending STOP/i);
+    await advance(500);
+    expect(screen.getByRole('status')).toHaveTextContent(/sending STOP/i);
+    await advance(500);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /STOP request acknowledged/i,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /STOP request acknowledged/i,
+    );
+    await advance(4_000);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it.each([
     [/Partial opening/i, 3_300, 0.22],
     [/Full opening/i, 15_000, 1],
   ] as const)(

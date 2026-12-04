@@ -58,13 +58,19 @@ request**; this explicit action reuses the original key and unchanged expiry/bod
 There is no automatic POST replay, offline queue, or new-key retry. If the browser
 cannot store the original request before dispatch, it does not send the command.
 
-Command feedback uses the existing line below STOP: a blue spinner for sending,
+The opening/closing label and countdown sit above the gate illustration.
+Command feedback sits between the gate illustration and the opening controls,
+in a reserved two-line space that keeps the buttons stationary:
+a blue spinner for sending,
 waiting for device acknowledgement, or an explicit result check; a green check
 for acknowledgement; red for failure; and amber when the outcome is unknown.
 Acknowledgements clear after four seconds, while failures and unknown outcomes
 remain visible until another command replaces them. Background status updates
 do not hide command outcomes. Acknowledgement confirms the request, not the
 physical gate position. The healthy idle state has no extra message.
+The regular local demo also shows sending and acknowledgement when either opening
+control or STOP is pressed. It acknowledges after one second and clears the
+message four seconds later, entirely from local timers without API requests.
 
 Reads have a 10-second timeout, never overlap, normally refresh every 30
 seconds, pause while hidden, and back off failures to 60 then 120 seconds.

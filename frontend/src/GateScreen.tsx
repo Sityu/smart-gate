@@ -195,6 +195,21 @@ export function GateScreen({
         <h1 className="sr-only">Gate control</h1>
         <SlidingGate frame={gate.animation} />
 
+        <p
+          className="feedback"
+          data-tone={feedback ? tone : undefined}
+          role="status"
+          aria-atomic="true"
+          id="interaction-status"
+        >
+          {feedback && (
+            <span className="feedback-content">
+              {FeedbackIcon && <FeedbackIcon size={16} aria-hidden="true" />}
+              <span>{feedback}</span>
+            </span>
+          )}
+        </p>
+
         <div className="controls-grid">
           <button
             className="control-button pedestrian-button"
@@ -266,20 +281,6 @@ export function GateScreen({
           STOP
         </button>
 
-        <p
-          className="feedback"
-          data-tone={feedback ? tone : undefined}
-          role="status"
-          aria-atomic="true"
-          id="interaction-status"
-        >
-          {feedback && (
-            <span className="feedback-content">
-              {FeedbackIcon && <FeedbackIcon size={16} aria-hidden="true" />}
-              <span>{feedback}</span>
-            </span>
-          )}
-        </p>
         {recovery}
 
         {serviceStatus !== 'Available' && (

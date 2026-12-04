@@ -27,6 +27,8 @@ function DemoScreen({
       lastOpenedAt={lastOpenedAt}
       lastOpenedBy={lastOpenedBy}
       openingHistory={openingHistory}
+      feedbackOverride={gate.feedback?.message}
+      feedbackTone={gate.feedback?.tone}
     />
   );
 }

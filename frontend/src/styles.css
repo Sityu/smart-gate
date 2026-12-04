@@ -460,8 +460,11 @@ h1 {
 .feedback {
   display: grid;
   place-items: center;
-  min-height: 44px;
-  padding: 10px 0;
+  /* Reserve two lines even when empty, so command updates never move controls. */
+  height: calc(3.2em + 12px);
+  margin: 0;
+  padding: 6px 0;
+  overflow-y: auto;
   color: #aeb5c2;
   font-size: 0.875rem;
   line-height: 1.6;
@@ -719,8 +722,6 @@ h1 {
     margin-top: 8px;
   }
   .feedback {
-    min-height: 38px;
-    padding: 12px 0;
     font-size: 0.8125rem;
   }
 }
