@@ -268,7 +268,9 @@ stays visible to clarify the changed action.
 The header uses larger status text and icons. A 48px hamburger-menu target sits beside
 the signed-in name in the top-right corner. The menu shows the full name/email and
 Sign out; tapping outside or pressing Escape closes it. Long header names truncate
-on narrow screens; at 480px and below, the account and status use separate rows. Sign out remains disabled in the local demo, which has no session.
+on narrow screens. At 480px and below, compact spacing and 44px menu targets keep
+the status and account controls on one aligned row. The menu shows the full name.
+Sign out remains disabled in the local demo, which has no session.
 
 The history shortcut highlights while pressed and stays subtly highlighted while
 its popup is open. A confirmed offline device shows a red dot with **Device offline**

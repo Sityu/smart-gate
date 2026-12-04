@@ -632,15 +632,37 @@ h1 {
 }
 @media (max-width: 480px) {
   .site-header {
-    flex-wrap: wrap;
-    row-gap: 0;
+    width: calc(100% - 32px);
+    gap: 8px;
+    padding: 16px 0;
   }
-  .account-summary {
-    width: 100%;
-    justify-content: flex-end;
+  .account-name,
+  .temperature-summary,
+  .last-opened {
+    font-size: 0.875rem;
+  }
+  .account-menu-toggle {
+    width: 44px;
+    height: 44px;
   }
   .device-connection {
-    order: 1;
+    column-gap: 8px;
+    grid-template-columns: 10px auto auto;
+  }
+  .connection-indicator {
+    width: 10px;
+    height: 10px;
+  }
+  .temperature-summary {
+    grid-template-columns: 16px auto;
+  }
+  .temperature-summary svg,
+  .last-opened svg {
+    width: 16px;
+    height: 16px;
+  }
+  .opening-time summary::before {
+    left: -17px;
   }
 }
 @media (max-height: 740px) {
