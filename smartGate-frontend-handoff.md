@@ -14,7 +14,7 @@ Live device control and browser authentication remain backend dependencies.
   cloud mock connectivity). These were committed locally but not pushed at
   handoff time; use this checkout rather than assuming GitHub has the latest code.
 - Backend: TypeScript, Hono, Cloudflare Workers, SQLite-backed Durable Object.
-- Live base URL: `https://smart-gate.sandorfi-istvan.workers.dev`.
+- Live base URL: `https://smart-gate.access-hub.workers.dev`.
 - Last verified deployment: `c0d9511c-7230-49d6-a5a7-bc0bc2899667`.
 - Last full verification: 55 tests and all checks passed. Live mock status,
   rejected credentials, duplicate rejection, stop/restart, and a status read

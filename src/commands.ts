@@ -15,8 +15,8 @@ export type CommandInput = {
 };
 export type Command = {
   id: string;
-  gateId: 'mock';
-  simulated: true;
+  gateId: 'mock' | 'shelly';
+  simulated: boolean;
   actor: { id: string; email: string };
   intent: CommandIntent;
   state: CommandState;
@@ -33,6 +33,8 @@ export type CommandReply = {
   body: { command?: Command; duplicate?: boolean; error?: string };
 };
 export type CommandGateway = {
+  gateIds?: string[];
+  controlEnabled?: boolean;
   origin: string;
   configured: () => Promise<boolean>;
   session: (request: Request) => Promise<{

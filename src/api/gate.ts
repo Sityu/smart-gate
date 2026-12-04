@@ -2,7 +2,11 @@ import { Hono } from 'hono';
 import { tokensMatch, validDeviceToken } from '../transport/deviceToken';
 import type { SessionUser } from '../durable-objects/HouseholdAuth';
 
-export type MockGateway = {
+export type GateGateway = {
+  gateIds?: string[];
+  devicePath?: string;
+  configured?: () => Promise<boolean>;
+  allowReaderToken?: boolean;
   session?: (request: Request) => Promise<SessionUser | null>;
   deviceToken?: string;
   readerToken?: string;
@@ -14,21 +18,33 @@ export type MockGateway = {
   } | null>;
 };
 
-export function createMockApi(gateway: MockGateway) {
+export function createGateApi(gateway: GateGateway) {
   const app = new Hono();
   for (const [path, role] of [
-    ['/devices/mock/connect', 'device'],
-    ['/api/v1/gates/mock/status', 'reader'],
+    [gateway.devicePath ?? '/devices/mock/connect', 'device'],
+    ...(gateway.gateIds ?? ['mock']).map((id) => [
+      `/api/v1/gates/${id}/status`,
+      'reader',
+    ]),
   ] as const) {
     app.get(path, async (context) => {
       context.header('Cache-Control', 'no-store');
       const { deviceToken, readerToken } = gateway;
-      if (
-        !validDeviceToken(deviceToken) ||
-        !validDeviceToken(readerToken) ||
-        (await tokensMatch(deviceToken, readerToken))
-      )
-        return context.json({ error: 'MOCK_NOT_CONFIGURED' }, 503);
+      const configured = gateway.configured
+        ? await gateway.configured()
+        : validDeviceToken(deviceToken) &&
+          validDeviceToken(readerToken) &&
+          !(await tokensMatch(deviceToken, readerToken));
+      if (!configured)
+        return context.json(
+          {
+            error:
+              gateway.allowReaderToken === false
+                ? 'DEVICE_NOT_CONFIGURED'
+                : 'MOCK_NOT_CONFIGURED',
+          },
+          503,
+        );
       if (new URL(context.req.url).search)
         return context.json({ error: 'QUERY_NOT_ALLOWED' }, 400);
       if (role === 'device') {
@@ -57,6 +73,8 @@ export function createMockApi(gateway: MockGateway) {
         ? authorization.slice(7)
         : '';
       if (
+        gateway.allowReaderToken === false ||
+        !validDeviceToken(readerToken) ||
         !validDeviceToken(provided) ||
         !(await tokensMatch(provided, readerToken))
       ) {

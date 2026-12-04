@@ -12,7 +12,11 @@
   "secrets": {
     "required": ["MOCK_DEVICE_TOKEN", "MOCK_READER_TOKEN", "AUTH_ADMIN_TOKEN"],
   },
-  "vars": { "APP_ORIGIN": "https://smart-gate.sandorfi-istvan.workers.dev" },
+  "vars": {
+    "APP_ORIGIN": "https://smart-gate.access-hub.workers.dev",
+    "GATE_DEVICE": "mock",
+    "SHELLY_DEVICE_ID": "",
+  },
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "dev": {
     "ip": "127.0.0.1",

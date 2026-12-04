@@ -1,5 +1,11 @@
 # Mock command API and frontend handoff
 
+2026-12-04 local update: [connection modes](device/connection-modes.md) adds stable
+`/gates/main` routes, a read-only real Shelly adapter and simulated partial opening.
+It supersedes the unsupported-pedestrian and STOP relay-active rules below for
+the new mock implementation. It has not been deployed; earlier verification
+records below remain historical.
+
 Updated 2026-12-03. This extends [browser authentication](backend-browser-plan.md).
 Only gate `mock` is registered. No physical Shelly is contacted. The frontend
 chat owns wiring these endpoints into the screen; the connected screen currently

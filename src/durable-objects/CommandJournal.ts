@@ -5,6 +5,7 @@ import type {
   CommandReply,
   CommandState,
 } from '../commands';
+import type { DeviceMode } from '../device';
 type CommandRow = {
   id: string;
   actor_id: string;
@@ -22,7 +23,10 @@ type CommandRow = {
 const pending = (state: CommandState) =>
   state === 'accepted' || state === 'dispatching';
 export class CommandJournal {
-  constructor(private readonly sql: SqlStorage) {
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly mode: DeviceMode = 'mock',
+  ) {
     sql.exec(`CREATE TABLE IF NOT EXISTS commands (
       id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, actor_email TEXT NOT NULL,
       idempotency_key TEXT NOT NULL, intent TEXT NOT NULL, expires_at TEXT NOT NULL,
@@ -49,8 +53,8 @@ export class CommandJournal {
   view(row: CommandRow): Command {
     return {
       id: row.id,
-      gateId: 'mock',
-      simulated: true,
+      gateId: this.mode,
+      simulated: this.mode === 'mock',
       actor: { id: row.actor_id, email: row.actor_email },
       intent: row.intent,
       state: row.state,
@@ -145,7 +149,7 @@ export class CommandJournal {
       state = 'expired';
       reason = 'COMMAND_EXPIRED';
       status = 410;
-    } else if (input.intent === 'pedestrian') {
+    } else if (input.intent === 'pedestrian' && this.mode !== 'mock') {
       state = 'rejected';
       reason = 'PEDESTRIAN_NOT_SUPPORTED';
       status = 422;

@@ -105,6 +105,22 @@ it('authenticates outbound, limits writes to the fixed pulse, and reconnects aft
     expect(
       await rpc('Switch.Set', { id: 1, on: true, toggle_after: 0.5 }),
     ).toMatchObject({ error: { code: -103 } });
+    expect(await rpc('Mock.Pedestrian', {})).toMatchObject({
+      result: { accepted: true, delay_ms: 8000 },
+    });
+    expect(await rpc('Switch.GetStatus', { id: 0 })).toMatchObject({
+      result: { output: true },
+    });
+    expect(await rpc('Mock.Pedestrian', {})).toMatchObject({
+      error: { code: -104 },
+    });
+    expect(await rpc('Mock.Pedestrian', { delay_ms: 1 })).toMatchObject({
+      error: { code: -103 },
+    });
+    // STOP uses the identical pulse RPC and cancels the simulator's pending second pulse.
+    expect(
+      await rpc('Switch.Set', { id: 0, on: true, toggle_after: 0.5 }),
+    ).toMatchObject({ result: { was_on: true } });
     const reconnected = once(server, 'connection');
     socket.terminate();
     const [replacement] = await reconnected;

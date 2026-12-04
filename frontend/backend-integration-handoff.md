@@ -1,5 +1,27 @@
 # Backend handoff: connect the smartGate frontend
 
+## Device adapter update — 2026-12-04
+
+The backend now prepares mock and real Shelly modes behind a `GateDevice`
+interface. The [current integration contract](../device/connection-modes.md#stable-browser-api)
+defines additive `/me.activeGate` discovery and stable `/api/v1/gates/main/...`
+routes. Status `id` and command `gateId` identify the selected source; validate
+them against `activeGate.device`, and validate `simulated` against discovery.
+Check both permissions and capabilities before enabling controls.
+
+The mock now supports `POST /api/v1/gates/main/pedestrian` with the usual expiry,
+session and idempotency key. Its acknowledgement means that the simulator accepted
+an eight-second two-pulse sequence, not that physical motion completed. A STOP
+pulse cancels the simulator's pending second pulse. Real mode has no control
+capabilities. Existing mock routes remain compatible while mock is selected.
+
+Frontend adoption belongs in the UI chat: replace hard-coded mock routes and
+mock-only response checks, handle discovery changes without replaying pending
+commands, and enable partial opening only when permitted and advertised. The
+backend preparation is not deployed yet. No UI files were changed for this work.
+
+The remainder of this document is the original integration request.
+
 Updated 2026-12-03. Prepared by `gate-ui` for `gate-backend`, at the owner's
 explicit request. The owner wants the frontend connected to the backend and
 asked for this handoff when the endpoint audit found missing contracts.

@@ -1,6 +1,11 @@
 import { isRecord, ReadonlyShellyRpc } from './ReadonlyShellyRpc';
+import type { DeviceMode } from '../device';
 
-export async function readMockStatus(rpc: ReadonlyShellyRpc) {
+export async function readShellyStatus(
+  rpc: ReadonlyShellyRpc,
+  deviceId: string,
+  mode: DeviceMode,
+) {
   const [device, status] = await Promise.all([
     rpc.request('Shelly.GetDeviceInfo'),
     rpc.request('Shelly.GetStatus'),
@@ -8,7 +13,7 @@ export async function readMockStatus(rpc: ReadonlyShellyRpc) {
   const relay = status['switch:0'];
   const wifi = status.wifi;
   if (
-    device.id !== 'shelly1g3-mock' ||
+    device.id !== deviceId ||
     typeof device.ver !== 'string' ||
     device.ver.length === 0 ||
     device.ver.length > 64 ||
@@ -25,8 +30,8 @@ export async function readMockStatus(rpc: ReadonlyShellyRpc) {
   )
     throw new Error('INVALID_DEVICE_STATUS');
   return {
-    id: 'mock',
-    simulated: true,
+    id: mode,
+    simulated: mode === 'mock',
     online: true,
     firmware: device.ver,
     temperature: relay.temperature.tC,

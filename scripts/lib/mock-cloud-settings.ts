@@ -6,7 +6,7 @@ export function mockCloudSettings() {
     options: {
       url: {
         type: 'string',
-        default: 'https://smart-gate.sandorfi-istvan.workers.dev',
+        default: 'https://smart-gate.access-hub.workers.dev',
       },
     },
   });

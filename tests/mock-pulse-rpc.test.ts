@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { MockPulseRpc } from '../src/transport/MockPulseRpc';
+import { MockCommandRpc } from '../src/transport/MockCommandRpc';
 
 it('ignores acknowledgements from a different device, request or destination', async () => {
   let request!: { id: string; src: string };
-  const rpc = new MockPulseRpc((frame) => {
+  const rpc = new MockCommandRpc((frame) => {
     request = JSON.parse(frame);
   });
-  const pulse = rpc.pulse();
+  const pulse = rpc.execute('full_open');
   const reply = {
     id: request.id,
     dst: request.src,
@@ -20,17 +20,19 @@ it('ignores acknowledgements from a different device, request or destination', a
   ])
     rpc.receive(JSON.stringify({ ...reply, ...change }));
   // The pending slot must remain occupied until the matching acknowledgement.
-  await expect(rpc.pulse()).rejects.toThrow('RPC_BUSY');
+  await expect(rpc.execute('full_open')).rejects.toThrow('RPC_BUSY');
   rpc.receive(JSON.stringify(reply));
   await expect(pulse).resolves.toBeUndefined();
 });
 
 it('does not interpret an already-active relay as a newly acknowledged trigger', async () => {
   let request!: { id: string; src: string };
-  const rpc = new MockPulseRpc((frame) => {
+  const rpc = new MockCommandRpc((frame) => {
     request = JSON.parse(frame);
   });
-  const result = expect(rpc.pulse()).rejects.toThrow('INVALID_ACKNOWLEDGEMENT');
+  const result = expect(rpc.execute('full_open')).rejects.toThrow(
+    'INVALID_ACKNOWLEDGEMENT',
+  );
   rpc.receive(
     JSON.stringify({
       id: request.id,

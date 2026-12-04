@@ -1,39 +1,56 @@
 import { DurableObject } from 'cloudflare:workers';
-import { isRecord, ReadonlyShellyRpc } from '../transport/ReadonlyShellyRpc';
-import { readMockStatus } from '../transport/readMockStatus';
+import { isRecord } from '../transport/ReadonlyShellyRpc';
+import type { GateDevice } from '../devices/GateDevice';
+import { MockGateDevice } from '../devices/MockGateDevice';
+import { ShellyGateDevice } from '../devices/ShellyGateDevice';
+import {
+  deviceConfigured,
+  deviceIdentity,
+  deviceToken,
+  selectedDevice,
+  type DeviceMode,
+} from '../device';
 import { ShellyDeviceAuth } from '../transport/ShellyDeviceAuth';
-import { MockPulseRpc } from '../transport/MockPulseRpc';
 import { CommandJournal } from './CommandJournal';
 import type { CommandInput } from '../commands';
 
 export class GateConnection extends DurableObject<Env> {
-  private readonly clients = new Map<WebSocket, ReadonlyShellyRpc>();
+  private readonly clients = new Map<WebSocket, GateDevice>();
   private readonly candidates = new Map<WebSocket, ShellyDeviceAuth>();
-  private readonly pulses = new Map<WebSocket, MockPulseRpc>();
   private readonly journal: CommandJournal;
+  private readonly mode: DeviceMode;
+  private readonly deviceId: string;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.journal = new CommandJournal(ctx.storage.sql);
-    for (const socket of ctx.getWebSockets('mock')) {
+    this.mode = ctx.id.equals(env.GATE_CONNECTION.idFromName('shelly'))
+      ? 'shelly'
+      : 'mock';
+    if (!ctx.id.equals(env.GATE_CONNECTION.idFromName(this.mode)))
+      throw new Error('UNKNOWN_DEVICE');
+    this.deviceId = deviceIdentity(env, this.mode);
+    this.journal = new CommandJournal(ctx.storage.sql, this.mode);
+    for (const socket of ctx.getWebSockets()) {
       const attachment: unknown = socket.deserializeAttachment();
       if (
         !isRecord(attachment) ||
         attachment.authenticated !== true ||
-        attachment.deviceId !== 'shelly1g3-mock'
+        attachment.deviceId !== this.deviceId ||
+        selectedDevice(env) !== this.mode
       )
         socket.close(1008, 'Connection ended');
     }
   }
 
   private socket() {
-    return this.ctx.getWebSockets('mock').find((socket) => {
+    if (selectedDevice(this.env) !== this.mode) return undefined;
+    return this.ctx.getWebSockets(this.mode).find((socket) => {
       const attachment: unknown = socket.deserializeAttachment();
       return (
         socket.readyState === WebSocket.OPEN &&
         isRecord(attachment) &&
         attachment.authenticated === true &&
-        attachment.deviceId === 'shelly1g3-mock'
+        attachment.deviceId === this.deviceId
       );
     });
   }
@@ -45,37 +62,41 @@ export class GateConnection extends DurableObject<Env> {
       if (
         !isRecord(attachment) ||
         attachment.authenticated !== true ||
-        attachment.deviceId !== 'shelly1g3-mock'
+        attachment.deviceId !== this.deviceId
       )
         throw new Error('DEVICE_OFFLINE');
-      client = new ReadonlyShellyRpc(
-        (frame) => socket.send(frame),
-        attachment.deviceId,
-      );
+      const send = (frame: string) => socket.send(frame);
+      client =
+        this.mode === 'mock'
+          ? new MockGateDevice(send)
+          : new ShellyGateDevice(send, this.deviceId);
       this.clients.set(socket, client);
     }
     return client;
   }
 
   // An upgrade is untrusted until the native KVS credential read succeeds.
-  fetch(request: Request) {
+  async fetch(request: Request) {
     if (
       request.method !== 'GET' ||
-      new URL(request.url).pathname !== '/devices/mock/connect' ||
+      new URL(request.url).pathname !== `/devices/${this.mode}/connect` ||
+      selectedDevice(this.env) !== this.mode ||
       request.headers.get('Upgrade')?.toLowerCase() !== 'websocket'
     )
       return this.error('NOT_FOUND', 404);
+    if (!(await deviceConfigured(this.env, this.mode)))
+      return this.error('DEVICE_NOT_CONFIGURED', 503);
     if (this.candidates.size >= 2) return this.error('DEVICE_AUTH_BUSY', 429);
     const pair = new WebSocketPair();
     pair[1].serializeAttachment({
-      deviceId: 'shelly1g3-mock',
+      deviceId: this.deviceId,
       authenticated: false,
     });
-    this.ctx.acceptWebSocket(pair[1], ['mock']);
+    this.ctx.acceptWebSocket(pair[1], [this.mode]);
     const authentication = new ShellyDeviceAuth(
       (frame) => pair[1].send(frame),
-      'shelly1g3-mock',
-      this.env.MOCK_DEVICE_TOKEN,
+      this.deviceId,
+      deviceToken(this.env, this.mode)!,
     );
     this.candidates.set(pair[1], authentication);
     // Keeps verification alive until settled; idle authenticated sockets hibernate.
@@ -91,7 +112,7 @@ export class GateConnection extends DurableObject<Env> {
         return;
       }
       socket.serializeAttachment({
-        deviceId: 'shelly1g3-mock',
+        deviceId: this.deviceId,
         authenticated: true,
       });
     } catch {
@@ -105,7 +126,7 @@ export class GateConnection extends DurableObject<Env> {
     const socket = this.socket();
     if (!socket) return this.error('DEVICE_OFFLINE', 503);
     try {
-      const status = await readMockStatus(this.client(socket));
+      const status = await this.client(socket).readStatus();
       return Response.json(status, {
         headers: { 'Cache-Control': 'no-store' },
       });
@@ -133,6 +154,9 @@ export class GateConnection extends DurableObject<Env> {
     return this.journal.openings();
   }
   async submit(input: CommandInput) {
+    // Physical control is deliberately unavailable, including internal RPC callers.
+    if (this.mode !== 'mock' || selectedDevice(this.env) !== 'mock')
+      return { status: 403, body: { error: 'CONTROL_DISABLED' } };
     const socket = this.socket();
     const reply = this.journal.admit(input, !!socket);
     if (
@@ -168,10 +192,10 @@ export class GateConnection extends DurableObject<Env> {
       return true;
     };
     try {
-      const status = await this.client(socket).request('Switch.GetStatus');
+      const status = await this.client(socket).readRelay();
       if (status.id !== 0 || typeof status.output !== 'boolean')
         throw new Error('INVALID_DEVICE_STATUS');
-      if (status.output) {
+      if (status.output && input.intent !== 'stop') {
         this.journal.transition(id, 'rejected', 'RELAY_ACTIVE');
         return;
       }
@@ -188,13 +212,8 @@ export class GateConnection extends DurableObject<Env> {
       // Persist uncertainty BEFORE the network side effect. Never retry this operation.
       await this.ctx.storage.sync();
       if (!validConnection()) return;
-      let pulse = this.pulses.get(socket);
-      if (!pulse) {
-        pulse = new MockPulseRpc((frame) => socket.send(frame));
-        this.pulses.set(socket, pulse);
-      }
       dispatched = true;
-      await pulse.pulse();
+      await this.client(socket).execute(input.intent);
       this.journal.transition(id, 'acknowledged');
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
@@ -230,7 +249,6 @@ export class GateConnection extends DurableObject<Env> {
         return;
       }
       this.client(socket).receive(message);
-      this.pulses.get(socket)?.receive(message);
     }
   }
 
@@ -246,8 +264,6 @@ export class GateConnection extends DurableObject<Env> {
     this.candidates.delete(socket);
     this.clients.get(socket)?.disconnect();
     this.clients.delete(socket);
-    this.pulses.get(socket)?.disconnect();
-    this.pulses.delete(socket);
     socket.close(code, 'Connection ended');
   }
 

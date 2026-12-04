@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import { isRecord } from '../../src/transport/ReadonlyShellyRpc';
 import { MOCK_DEVICE_ID, readResult } from './mock-shelly';
+import { MockRelay } from './mock-relay';
 
 const methods = new Set([
   'Shelly.GetDeviceInfo',
@@ -32,7 +33,7 @@ export function startCloudMock(
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let socket: WebSocket;
-  let relayOffAt = 0;
+  const relay = new MockRelay();
   function connect() {
     if (stopped) return;
     socket = new WebSocket(target, {
@@ -69,23 +70,38 @@ export function startCloudMock(
           request.params.id === 0 &&
           request.params.on === true &&
           request.params.toggle_after === 0.5;
-        const wasOn = Date.now() < relayOffAt;
+        const partial =
+          request.method === 'Mock.Pedestrian' &&
+          isRecord(request.params) &&
+          Object.keys(request.params).length === 0;
+        let partialResult: Record<string, unknown> = {};
+        if (partial) {
+          try {
+            partialResult = relay.pedestrian();
+          } catch {
+            partialResult = {
+              code: -104,
+              message: 'Mock partial opening busy',
+            };
+          }
+        }
         const result: Record<string, unknown> = credentialRead
           ? { value: token, etag: 'mock-auth' }
           : fixedPulse
-            ? { was_on: wasOn }
-            : methods.has(request.method) && isRecord(request.params)
-              ? readResult(request.method, request.params)
-              : { code: -103, message: 'Mock method not allowed' };
+            ? relay.pulse()
+            : partial
+              ? partialResult
+              : methods.has(request.method) && isRecord(request.params)
+                ? readResult(request.method, request.params)
+                : { code: -103, message: 'Mock method not allowed' };
         // Simulates only relay output and native auto-off, never gate position.
-        if (fixedPulse) relayOffAt = Date.now() + 500;
         if (request.method === 'Switch.GetStatus' && 'output' in result)
-          result.output = wasOn;
+          result.output = relay.active;
         if (
           request.method === 'Shelly.GetStatus' &&
           isRecord(result['switch:0'])
         )
-          result['switch:0'].output = wasOn;
+          result['switch:0'].output = relay.active;
         socket.send(
           JSON.stringify({
             id: request.id,
@@ -110,6 +126,7 @@ export function startCloudMock(
       /* Close handler reconnects; never log headers or token. */
     });
     socket.on('close', (code) => {
+      relay.cancelPending();
       if (stopped) return;
       if (code === 1008) {
         stopped = true;
@@ -124,6 +141,7 @@ export function startCloudMock(
   connect();
   return {
     stop() {
+      relay.cancelPending();
       stopped = true;
       clearTimeout(timer);
       socket.terminate();

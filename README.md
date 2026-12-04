@@ -7,12 +7,13 @@ Object. Recurring cloud cost must stay at 0 HUF on verified Free plans.
 ## Current scope
 
 The public `GET /health` endpoint reports the API process, not device connectivity
-or physical gate state. M2 adds an authenticated mock-only WebSocket connection
-and a protected status endpoint. The browser API now supports mock-only full-opening
-and STOP pulses with durable command tracking, explicit control permission and
-history. Pedestrian requests are tracked but rejected; real-device routes remain
-absent. The physical Shelly remains disconnected; its installed script export
-and native outbound WSS authentication are still pending.
+or physical gate state. The backend now has a shared device interface, configurable
+mock/Shelly connections, and stable `/api/v1/gates/main/...` routes. Mock controls
+include full opening, STOP, and simulated partial opening; real Shelly mode is
+read-only. See [connection modes and the UI integration contract](device/connection-modes.md).
+These preparation changes have not been deployed. The physical Shelly remains
+disconnected; its installed script export and native outbound WSS verification
+are still pending.
 
 See [cloud mock instructions](device/cloud-mock.md) to run the simulated Shelly
 against the backend. The backend runs on Cloudflare; only the simulated device
@@ -34,7 +35,9 @@ continues independently in the original chat.
 ## Browser authentication
 
 Invite-only passkey enrollment and sign-in are deployed at
-[the sign-in page](https://smart-gate.sandorfi-istvan.workers.dev/auth).
+[the sign-in page](https://smart-gate.access-hub.workers.dev/auth).
+See [User invitations](invitations.md) for generating and sharing enrollment
+links, granting control permission, and revoking access.
 Registration accepts an optional display name. Existing users without a name can
 add one or skip after sign-in, then return to the gate app. Sign out is available
 in the gate header; the sign-in page has no Back to gate or Sign out links. Production frontend builds
@@ -149,7 +152,7 @@ Remove the override once upstream includes a patched version.
 
 The first backend deployment was verified on 2026-12-03:
 
-- [Live health endpoint](https://smart-gate.sandorfi-istvan.workers.dev/health):
+- [Live health endpoint](https://smart-gate.access-hub.workers.dev/health):
   HTTP 200, version `0.1.0`, and `Cache-Control: no-store`.
 - [GitHub CI](https://github.com/Sityu/smart-gate/actions/runs/47078073343) passed
   for foundation commit `4902d6a`.

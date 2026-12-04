@@ -21,7 +21,7 @@ try {
     throw new Error(
       'Use --mock-control grant or --mock-control revoke separately from --revoke',
     );
-  const base = 'https://smart-gate.sandorfi-istvan.workers.dev';
+  const base = 'https://smart-gate.access-hub.workers.dev';
   const vars = parseEnv(
     await readFile(new URL('../.dev.vars', import.meta.url), 'utf8'),
   );

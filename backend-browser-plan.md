@@ -159,10 +159,16 @@ small-household limits, not a general DDoS guarantee. IPs behind the same NAT
 share a bucket. No credential, invitation, raw proof or identity is logged.
 
 Passkeys are bound to `APP_ORIGIN` and its hostname as RP ID. Production uses
-`https://smart-gate.sandorfi-istvan.workers.dev`; do not change domains expecting
+`https://smart-gate.access-hub.workers.dev`; do not change domains expecting
 existing passkeys to migrate automatically. Tests use synthetic identities,
 real software-generated signatures and a separate test origin. There is no
 production authentication bypass or test signing key.
+
+On 2026-12-04, the account subdomain changed to `access-hub`. The two existing
+accounts and their authentication records were reset through a one-time
+administrative database operation; gate history was preserved. Fresh enrollment
+and control grants use the existing tools described in [User invitations](invitations.md).
+No recovery flow or reset API was added.
 
 ## Motion and STOP boundary
 

@@ -88,7 +88,10 @@ async function device(mode = 'ack') {
     const request = JSON.parse(String(event.data));
     if (request.method === 'KVS.Get')
       reply(request, { value: '1'.repeat(64), etag: 'fixture' });
-    else if (request.method === 'Switch.Set') {
+    else if (request.method === 'Mock.Pedestrian') {
+      pulses.push(request);
+      reply(request, { accepted: true, delay_ms: 8000 });
+    } else if (request.method === 'Switch.Set') {
       pulses.push(request);
       if (mode === 'held-ack') {
         acknowledgements.push(request);
@@ -108,7 +111,9 @@ async function device(mode = 'ack') {
       else
         reply(
           request,
-          mode === 'malformed' ? { was_on: 'false' } : { was_on: false },
+          mode === 'malformed'
+            ? { was_on: 'false' }
+            : { was_on: mode === 'relay-active' },
         );
     } else if (request.method === 'Switch.GetStatus') {
       if (!preflight) {
@@ -236,6 +241,30 @@ it('persists an attributed command, dispatches one fixed pulse, and returns it o
     method: 'Switch.Set',
     params: { id: 0, on: true, toggle_after: 0.5 },
   });
+  const stable = await call('/api/v1/gates/main/trigger', input, session, key);
+  expect(stable.status).toBe(200);
+  expect(await stable.json()).toMatchObject({
+    duplicate: true,
+    command: { id: done.id, gateId: 'mock', simulated: true },
+  });
+  const stableStatus = await call(
+    '/api/v1/gates/main/status',
+    undefined,
+    session,
+  );
+  expect(await stableStatus.json()).toMatchObject({
+    id: 'mock',
+    simulated: true,
+  });
+  const me = await call('/api/v1/me', undefined, session);
+  expect(await me.json()).toMatchObject({
+    activeGate: {
+      id: 'main',
+      device: 'mock',
+      simulated: true,
+      permissions: ['read', 'control'],
+    },
+  });
   const retry = await submit(session, input, key);
   expect(retry.status).toBe(200);
   expect(await retry.json()).toMatchObject({
@@ -351,24 +380,30 @@ it.each(['full_open', 'stop'])(
     expect(mock.pulses).toHaveLength(1);
   },
 );
-it('tracks unsupported pedestrian requests without inventing a timer or script RPC', async () => {
+it('tracks mock partial opening once through the simulator adapter', async () => {
   const { session } = await user();
   const mock = await device();
-  const r = await call(
-    '/api/v1/gates/mock/pedestrian',
-    { expiresAt: body().expiresAt },
-    session,
-    crypto.randomUUID(),
-  );
-  expect(r.status).toBe(422);
+  const input = { expiresAt: body().expiresAt };
+  const key = crypto.randomUUID();
+  const r = await call('/api/v1/gates/main/pedestrian', input, session, key);
+  expect(r.status).toBe(200);
   expect(await r.json()).toMatchObject({
     command: {
-      state: 'rejected',
+      state: 'acknowledged',
       intent: 'pedestrian',
-      reason: 'PEDESTRIAN_NOT_SUPPORTED',
+      reason: null,
     },
   });
-  expect(mock.pulses).toHaveLength(0);
+  expect(
+    await (
+      await call('/api/v1/gates/main/pedestrian', input, session, key)
+    ).json(),
+  ).toMatchObject({ duplicate: true });
+  expect(mock.pulses).toHaveLength(1);
+  expect(mock.pulses[0]).toMatchObject({
+    method: 'Mock.Pedestrian',
+    params: {},
+  });
 });
 it.each(['silent', 'disconnect', 'malformed'])(
   'keeps %s after dispatch unknown and never replays it',
@@ -424,10 +459,10 @@ it('serializes competing users and rechecks revocation before sending a pulse', 
   });
   expect(mock.pulses).toHaveLength(0);
 });
-it('rejects relay-active preflight without issuing another pulse', async () => {
+it('rejects relay-active opening preflight without issuing another pulse', async () => {
   const { session } = await user();
   const mock = await device('relay-active');
-  const r = await submit(session, body('stop'));
+  const r = await submit(session, body('full_open'));
   const { command } = await r.json<{ command: Command }>();
   expect(await settled(command.id, session)).toMatchObject({
     state: 'rejected',
@@ -435,6 +470,21 @@ it('rejects relay-active preflight without issuing another pulse', async () => {
   });
   expect(mock.pulses).toHaveLength(0);
 });
+it('allows STOP to cancel the mock sequence even while its first pulse is active', async () => {
+  const { session } = await user();
+  const mock = await device('relay-active');
+  const response = await submit(session, body('stop'));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    command: { state: 'acknowledged', intent: 'stop' },
+  });
+  expect(mock.pulses).toHaveLength(1);
+  expect(mock.pulses[0]).toMatchObject({
+    method: 'Switch.Set',
+    params: { id: 0, on: true, toggle_after: 0.5 },
+  });
+});
+
 it('expires during preflight without sending a pulse', async () => {
   const { session } = await user();
   const mock = await device();

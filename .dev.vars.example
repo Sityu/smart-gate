@@ -5,3 +5,5 @@
 # Run npm run auth:setup to add a separate private auth administrator token.
 # AUTH_ADMIN_TOKEN=<different 64 lowercase hex characters, generated locally>
 # Never put real credentials in Git, GitHub Actions, source, or wrangler.jsonc.
+# Real-device preparation only: a separate secret, unused in mock mode.
+# SHELLY_DEVICE_TOKEN=<different 64 lowercase hex characters, generated locally>

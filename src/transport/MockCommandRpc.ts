@@ -1,22 +1,25 @@
 import { isRecord } from './ReadonlyShellyRpc';
+import type { CommandIntent } from '../commands';
 
 // Only the authenticated mock uses this transport. It cannot issue arbitrary RPC.
-export class MockPulseRpc {
+export class MockCommandRpc {
   private readonly source = `mock-pulse-${crypto.randomUUID()}`;
   private pending?: {
     id: string;
+    intent: CommandIntent;
     resolve: () => void;
     reject: (error: Error) => void;
     timer: ReturnType<typeof setTimeout>;
   };
   constructor(private readonly send: (frame: string) => void) {}
 
-  pulse(): Promise<void> {
+  execute(intent: CommandIntent): Promise<void> {
     if (this.pending) return Promise.reject(new Error('RPC_BUSY'));
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       this.pending = {
         id,
+        intent,
         resolve,
         reject,
         timer: setTimeout(() => this.finish('RPC_TIMEOUT'), 3000),
@@ -26,8 +29,12 @@ export class MockPulseRpc {
           JSON.stringify({
             id,
             src: this.source,
-            method: 'Switch.Set',
-            params: { id: 0, on: true, toggle_after: 0.5 },
+            // Mock.Pedestrian is simulator-only, not an asserted Shelly RPC.
+            method: intent === 'pedestrian' ? 'Mock.Pedestrian' : 'Switch.Set',
+            params:
+              intent === 'pedestrian'
+                ? {}
+                : { id: 0, on: true, toggle_after: 0.5 },
           }),
         );
       } catch {
@@ -59,7 +66,10 @@ export class MockPulseRpc {
       this.finish('DEVICE_REJECTED');
     else if (
       isRecord(frame.result) &&
-      frame.result.was_on === false &&
+      (this.pending.intent === 'pedestrian'
+        ? frame.result.accepted === true && frame.result.delay_ms === 8000
+        : frame.result.was_on === false ||
+          (this.pending.intent === 'stop' && frame.result.was_on === true)) &&
       !('error' in frame)
     )
       this.finish();

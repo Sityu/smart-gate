@@ -7,6 +7,16 @@
 
 ## 1. Project vision and priorities
 
+**2026-12-04 domain update:** The live app is now
+<https://smart-gate.access-hub.workers.dev>, deployed in version
+`06b48b90-476d-4948-97fd-867b529abf9c`. Both household accounts were reset for fresh
+passkey enrollment, preserving gate history and device credentials. See
+[User invitations](invitations.md) for re-enrollment and control grants. Historical
+deployment records below retain their original URLs. The migration check passed
+56 Node tests, 58 Workers tests, and 85 frontend tests, plus type, formatting, lint,
+and build checks. Live checks verified the new passkey hostname and rejection of
+the old origin.
+
 smartGate is a retrofit smart gate control system for an existing BFT motorized gate. The first release is for one household: the owner and his wife should each be able to operate the gate from their phones, including over mobile internet. Longer term, the project may become a commercial installation service for multiple customers, but the first MVP must not be a full SaaS platform.
 
 ### User preferences and constraints

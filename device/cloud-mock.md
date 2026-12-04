@@ -1,5 +1,10 @@
 # Cloud connectivity with a mock
 
+For the new shared device interface, local development commands, stable routes,
+and mock partial-opening behavior, see [connection modes](connection-modes.md).
+That preparation is local and not yet deployed. The historical verification
+records below describe the earlier mock implementation.
+
 This is a backend test tool, not a firmware emulator. Device authentication now
 uses a native `KVS.Get` credential read instead of custom handshake headers; see
 the [authentication design and hardware acceptance checks](native-auth.md).
@@ -40,7 +45,7 @@ In another terminal:
 npm run mock:cloud:probe
 ```
 
-Both commands default to `https://smart-gate.sandorfi-istvan.workers.dev` and
+Both commands default to `https://smart-gate.access-hub.workers.dev` and
 read credentials privately from `.dev.vars`. The probe prints fresh simulated
 telemetry and measured HTTP round-trip time. No real device is contacted.
 Stop the mock with Ctrl+C; the status endpoint then reports offline. The cloud

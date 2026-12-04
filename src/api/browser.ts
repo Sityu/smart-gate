@@ -5,6 +5,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { tokensMatch, validDeviceToken } from '../transport/deviceToken';
 import { isRecord } from '../transport/ReadonlyShellyRpc';
 import type { AuthReply } from '../durable-objects/HouseholdAuth';
+import { selectedDevice } from '../device';
+import { capabilitiesFor } from '../devices/GateDevice';
 
 export const sessionCookie = '__Host-smartgate_session';
 const ceremonyCookie = '__Host-smartgate_ceremony';
@@ -87,16 +89,30 @@ export function createBrowserApi(env: Env) {
   app.get('/api/v1/me', async (c) => {
     const user = await browserSession(c.req.raw, env);
     if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+    const mode = selectedDevice(env);
+    const permissions =
+      mode === 'mock' && user.canControlMock ? ['read', 'control'] : ['read'];
     return c.json({
       user: { id: user.id, email: user.email, name: user.name },
-      gates: user.canReadMock
-        ? [
-            {
-              id: 'mock',
-              permissions: user.canControlMock ? ['read', 'control'] : ['read'],
-            },
-          ]
-        : [],
+      activeGate:
+        mode && user.canReadMock
+          ? {
+              id: 'main',
+              device: mode,
+              simulated: mode === 'mock',
+              capabilities: capabilitiesFor(mode),
+              permissions,
+            }
+          : null,
+      gates:
+        mode && user.canReadMock
+          ? [
+              {
+                id: mode,
+                permissions,
+              },
+            ]
+          : [],
     });
   });
   const paths = [
