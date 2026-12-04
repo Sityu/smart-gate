@@ -10,6 +10,12 @@ export function authPage() {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#15171c">
   <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="smartGate">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/gate-180.png">
+  <link rel="icon" type="image/svg+xml" href="/gate.svg">
   <title>smartGate · Sign in</title>
   <style nonce="${nonce}">${authStyles}</style>
 </head>
@@ -32,6 +38,10 @@ export function authPage() {
         </div>
         <h1 id="heading">Welcome back</h1>
         <p id="intro" class="intro">Sign in securely with your passkey.</p>
+        <div id="name-field" class="name-field" hidden>
+          <label for="display-name">Your name <span>(optional)</span></label>
+          <input id="display-name" name="name" autocomplete="name" maxlength="80" placeholder="How should we call you?">
+        </div>
         <button id="enroll" class="button primary" hidden>
           <span>Create passkey</span><span class="spinner" aria-hidden="true"></span>
           <svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -40,6 +50,8 @@ export function authPage() {
           <span>Sign in with passkey</span><span class="spinner" aria-hidden="true"></span>
           <svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
         </button>
+        <button id="save-name" class="button primary" hidden>Save and continue</button>
+        <button id="skip-name" class="text-button" hidden>Skip for now</button>
         <p id="result" class="feedback" role="status" aria-live="polite" aria-atomic="true">You'll return to your gate after signing in.</p>
         <div class="privacy">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"/><path d="M6.5 8V5a3.5 3.5 0 0 1 7 0v3"/></svg>
@@ -52,7 +64,6 @@ export function authPage() {
       </details>
       <noscript><p class="feedback">Enable JavaScript to sign in with your passkey.</p></noscript>
     </main>
-    <footer><a href="/">Back to gate</a><button id="logout" class="text-button">Sign out</button></footer>
   </div>
   <script nonce="${nonce}">${client}</script>
 </body>
@@ -63,7 +74,7 @@ export function authPage() {
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
+        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
       },
     },
   );

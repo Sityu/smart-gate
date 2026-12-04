@@ -131,8 +131,8 @@ it.each([401, 403])(
     if (status === 401) {
       expect(location.replace).toHaveBeenCalledWith('/auth');
       expect(
-        screen.getByRole('link', { name: /sign in with passkey/i }),
-      ).toBeInTheDocument();
+        screen.queryByRole('link', { name: /sign in with passkey/i }),
+      ).not.toBeInTheDocument();
     } else expect(location.replace).not.toHaveBeenCalled();
   },
 );

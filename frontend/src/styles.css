@@ -52,29 +52,6 @@ p {
   color: #e2e6ee;
   overflow-wrap: anywhere;
 }
-.sign-in-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid #6395ff;
-  border-radius: 12px;
-  background: #2563eb;
-  color: #fff;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.sign-in-button:hover {
-  background: #1d4ed8;
-}
-.sign-in-button:focus-visible {
-  outline: 2px solid #a9c8ff;
-  outline-offset: 4px;
-}
 .gate-controller {
   width: min(100% - 40px, 480px);
   margin: 0 auto;
@@ -128,6 +105,37 @@ h1 {
 }
 .connection-offline {
   color: #ffabae;
+}
+.connection-uncertain {
+  color: #ebc078;
+}
+.opening-time {
+  position: relative;
+}
+.opening-time summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 6px 0;
+}
+.opening-time summary::-webkit-details-marker {
+  display: none;
+}
+.opening-time summary:focus-visible {
+  outline: 2px solid #89b0ff;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.history-date {
+  position: absolute;
+  top: 100%;
+  left: -20px;
+  z-index: 2;
+  padding: 8px 12px;
+  border: 1px solid #495363;
+  border-radius: 8px;
+  background: #24272f;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px #0006;
 }
 .controls-grid {
   display: grid;

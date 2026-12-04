@@ -36,7 +36,7 @@ type Credential = {
 export type SessionUser = {
   id: string;
   email: string;
-  name: null;
+  name: string | null;
   canReadMock: boolean;
   canControlMock: boolean;
 };
@@ -50,6 +50,18 @@ const emailAddress = (value: unknown) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
     ? value.trim().toLowerCase()
     : null;
+
+const displayName = (value: unknown) => {
+  if (typeof value !== 'string') return null;
+  const name = value.trim().normalize('NFC');
+  return name.length > 0 &&
+    name.length <= 80 &&
+    ![...name].some(
+      (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127,
+    )
+    ? name
+    : null;
+};
 
 // One coordination unit for this household: invitation redemption and credential
 // uniqueness must be atomic. Never share this object across unrelated households.
@@ -75,6 +87,13 @@ export class HouseholdAuth extends DurableObject<Env> {
       this.sql.exec(
         'ALTER TABLE users ADD COLUMN can_control_mock INTEGER NOT NULL DEFAULT 0',
       );
+    if (
+      !this.sql
+        .exec<{ name: string }>('PRAGMA table_info(users)')
+        .toArray()
+        .some((column) => column.name === 'name')
+    )
+      this.sql.exec('ALTER TABLE users ADD COLUMN name TEXT');
   }
   private cleanup() {
     for (const table of ['invitations', 'ceremonies', 'sessions', 'attempts'])
@@ -229,7 +248,14 @@ export class HouseholdAuth extends DurableObject<Env> {
       .toArray()[0];
     return row && row.kind === kind && row.expires > Date.now() ? row : null;
   }
-  async register(token: string, response: unknown): Promise<AuthReply> {
+  async register(
+    token: string,
+    response: unknown,
+    suppliedName?: unknown,
+  ): Promise<AuthReply> {
+    const name = displayName(suppliedName);
+    if (suppliedName !== undefined && suppliedName !== '' && !name)
+      return failure(400, 'INVALID_NAME');
     const challenge = await this.takeChallenge(token, 'register');
     const invitation = challenge?.invite_hash
       ? this.invitation(challenge.invite_hash)
@@ -267,9 +293,10 @@ export class HouseholdAuth extends DurableObject<Env> {
       )
         return false;
       this.sql.exec(
-        'INSERT INTO users (id,email) VALUES (?,?)',
+        'INSERT INTO users (id,email,name) VALUES (?,?,?)',
         invitation.user_id,
         invitation.email,
+        name,
       );
       this.sql.exec(
         'INSERT INTO credentials VALUES (?,?,?,?)',
@@ -360,10 +387,11 @@ export class HouseholdAuth extends DurableObject<Env> {
       .exec<{
         id: string;
         email: string;
+        name: string | null;
         can_read_mock: number;
         can_control_mock: number;
       }>(
-        'SELECT id,email,can_read_mock,can_control_mock FROM users WHERE id=? AND revoked=0',
+        'SELECT id,email,name,can_read_mock,can_control_mock FROM users WHERE id=? AND revoked=0',
         id,
       )
       .toArray()[0];
@@ -371,11 +399,23 @@ export class HouseholdAuth extends DurableObject<Env> {
       ? {
           id: row.id,
           email: row.email,
-          name: null,
+          name: row.name,
           canReadMock: row.can_read_mock === 1,
           canControlMock: row.can_control_mock === 1,
         }
       : null;
+  }
+  async updateProfile(token: string, value: unknown): Promise<AuthReply> {
+    const user = await this.session(token);
+    if (!user) return failure(401, 'UNAUTHORIZED');
+    const name = displayName(value);
+    if (!name) return failure(400, 'INVALID_NAME');
+    this.sql.exec(
+      'UPDATE users SET name=? WHERE id=? AND revoked=0',
+      name,
+      user.id,
+    );
+    return { status: 200, body: { name } };
   }
   async session(token: string): Promise<SessionUser | null> {
     if (!/^[a-f0-9]{64}$/.test(token)) return null;

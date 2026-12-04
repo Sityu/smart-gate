@@ -1,7 +1,8 @@
-import { History, LogIn, Square, Thermometer } from 'lucide-react';
+import { History, Square, Thermometer } from 'lucide-react';
 import { CarIcon } from './CarIcon';
 import { FootprintsIcon } from './FootprintsIcon';
 import { SlidingGate } from './SlidingGate';
+import { OpeningTime } from './OpeningTime';
 import { demoDurationMs } from './demo';
 import type { useGateDemo } from './useGateDemo';
 import type { ReactNode } from 'react';
@@ -84,7 +85,7 @@ export function GateScreen({
           aria-atomic="true"
         >
           <span
-            className={`connection-indicator ${connectionState === 'online' ? 'connection-online' : 'connection-offline'}`}
+            className={`connection-indicator ${connectionState === 'online' ? 'connection-online' : connectionState === 'offline' ? 'connection-offline' : 'connection-uncertain'}`}
             title={deviceStatus}
             aria-hidden="true"
           />
@@ -112,16 +113,7 @@ export function GateScreen({
             </dt>
             <dd>
               {openedAt && !Number.isNaN(openedAt.getTime()) ? (
-                <time dateTime={openedAt.toISOString()}>
-                  {openedAt.toLocaleString('hu-HU', {
-                    year: 'numeric',
-                    month: '2-digit',
-                    day: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: false,
-                  })}
-                </time>
+                <OpeningTime date={openedAt} />
               ) : (
                 'Unknown'
               )}
@@ -143,23 +135,12 @@ export function GateScreen({
             )}
           </div>
         </section>
-        <div className="account-summary" aria-label="Signed-in user">
-          {signInRequired || !userLabel ? (
-            <a
-              className="sign-in-button"
-              href="/auth"
-              aria-label="Sign in with passkey"
-            >
-              <LogIn size={16} aria-hidden="true" />
-              <span>Sign in</span>
-            </a>
-          ) : (
-            <>
-              <span className="account-name">{userLabel}</span>
-              {accountAction}
-            </>
-          )}
-        </div>
+        {!signInRequired && userLabel && (
+          <div className="account-summary" aria-label="Signed-in user">
+            <span className="account-name">{userLabel}</span>
+            {accountAction}
+          </div>
+        )}
       </header>
       <main className="gate-controller">
         <h1>Gate control</h1>

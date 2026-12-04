@@ -10,12 +10,15 @@ The production build is served at `/` by the existing Worker on the same HTTPS
 origin as `/auth` and `/api/v1/*`. It reads `/api/v1/me`, then
 `/api/v1/gates/mock/status` with the browser's HttpOnly session cookie. Use
 **Sign in with passkey** and complete sign-in on `/auth`; successful sign-in or
-passkey enrollment automatically returns to the gate-control app.
+passkey enrollment returns to the gate-control app. Registration accepts an optional
+display name. Existing users without a name are offered **Save and continue** or
+**Skip for now** after sign-in; users with a name return directly.
 The header's **Sign out** button revokes the session and reloads the app. No credentials enter frontend
 configuration or browser storage.
 
 Unauthenticated or expired sessions automatically redirect to `/auth`; network
-errors and denied gate permissions stay on the gate screen.
+errors and denied gate permissions stay on the gate screen. The gate header has
+no sign-in button; sign-in is handled on `/auth`.
 
 The account name/email and temperature come from the backend. The backend still
 serves a mock device, identified in the connected status message. **Last triggered**
@@ -55,8 +58,11 @@ request**; this explicit action reuses the original key and unchanged expiry/bod
 There is no automatic POST replay, offline queue, or new-key retry. If the browser
 cannot store the original request before dispatch, it does not send the command.
 
-Reads have a 10-second timeout, never overlap, refresh no sooner than every 30
+Reads have a 10-second timeout, never overlap, normally refresh every 30
 seconds, pause while hidden, and back off failures to 60 then 120 seconds.
+Returning to the app (visibility or focus) or regaining a connection immediately
+rechecks both session and device, bypassing the polling delay. Duplicate resume
+events are coalesced and controls wait for that fresh read.
 401/403 stop polling; sign-in requires navigating through `/auth`. Observations
 become stale after 45 seconds. Failed reads never keep the online dot green;
 retained temperatures are marked **Last known**. Unmounting aborts pending reads.
@@ -161,7 +167,8 @@ commands build and serve the combined frontend and backend.
 - Device connectivity and service availability are separate. A successful read
   only establishes connectivity at that observation, never physical gate position.
 - Device connection is a small dot in the top-left header, beside the opening history icon: green
-  for a fresh online observation and red otherwise. A tooltip and screen-reader
+  for a fresh online observation, red for confirmed offline, and amber for
+  checking, stale or unknown status. A tooltip and screen-reader
   text retain the detailed state, including offline, stale, unknown and checking.
   The last observation remains available to screen readers. Device temperature
   appears beside the date, or beneath it on narrow screens, with a thermometer icon.
@@ -172,14 +179,14 @@ commands build and serve the combined frontend and backend.
   timestamp from two hours before page load through the optional `App`
   `lastOpenedAt` presentation input. Missing or invalid dates show **Unknown**.
   A demo completion or online observation never changes this time. Supplied
-  timestamps use Hungarian date formatting and a 24-hour clock in the browser's time zone;
-  live integration will need authoritative opening history.
+  timestamps show relative time (for example **5 minutes ago**). Tap the time to
+  reveal the Hungarian date and 24-hour time in the browser's time zone.
 - Device temperature comes from that same local sample observation.
   Stale/offline readings are marked last known; missing readings
   show unavailable. This is the Shelly's internal temperature, not outdoor weather.
 - The top-right account label shows the sample user **Alex Morgan** in the demo.
-  The optional `App` user prop accepts a display name, falling back to email or
-  **Not signed in** when no user is supplied. This is a presentation input for
+  The optional `App` user prop accepts a display name, falling back to email.
+  The account area is hidden when no user is supplied. This is a presentation input for
   the demo only. Connected mode uses the authenticated session instead.
 - There is no activity panel, history API or persistent cache.
 
@@ -219,5 +226,23 @@ See [the mock command contract](../backend-mock-commands.md). Partial opening an
 physical-device control remain unavailable until the backend verifies the installed
 script, cancellation behavior, and hardware acceptance requirements.
 
-Phone installability remains pending; this change adds no PWA manifest or service
-worker. The local demo stays usable independently of live integration.
+## Android and iPhone home-screen installation
+
+Open the live HTTPS site in Chrome on Android, then use **⋮ → Add to Home screen → Install**
+(the wording can vary by Chrome version). Both the gate and sign-in pages link the
+same manifest, with a stable app ID, standalone display, and 192px/512px maskable
+PNG icons. Launching the installed app starts at `/`; signed-out users go to `/auth`.
+The app does not cache API responses or queue commands. No service worker is
+registered; installation does not provide offline gate control. Installation uses
+[Chrome's manifest criteria](https://web.dev/articles/install-criteria).
+
+On iPhone, open the live site in **Safari → Share → Add to Home Screen**,
+enable **Open as Web App** when offered, then tap **Add**. Both pages include
+an opaque 180px Apple touch icon, an app title and standalone settings. The
+default safe viewport keeps controls clear of the notch and home indicator.
+See [Apple's installation guide](https://support.apple.com/guide/iphone/iphea86e5236/ios).
+Passkeys use the phone's available authentication method, including Face ID,
+Touch ID or its passcode. Real-device installation and authentication still need
+acceptance testing on the household's phones.
+
+The local demo stays usable independently of live integration.

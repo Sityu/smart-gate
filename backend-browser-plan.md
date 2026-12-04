@@ -14,7 +14,7 @@ remains disabled.
 
 The backend implements invitation creation, passkey registration/authentication,
 server-side sessions, logout, revocation and authorized mock telemetry. The
-separate `/auth` page allows enrollment, sign-in and logout, with an automatic return
+separate `/auth` page allows enrollment, sign-in and optional display-name setup, with a return
 to the gate app after successful enrollment or sign-in; the gate-control
 frontend now has a same-origin session/status adapter and static-asset hosting
 configuration. Production builds use that adapter; Vite development retains the
@@ -60,7 +60,7 @@ credentials or recipient addresses are included in repository-visible files.
    from the visible URL and is never part of the HTTP request URL.
 5. Subsequent visits to `/auth` use **Sign in with passkey**. No email or password
    entry is required. Successful enrollment or sign-in returns automatically to
-   the gate app, where mock status is displayed. `/auth` remains available for logout.
+   the gate app, where mock status is displayed. Sign out is available in the gate header.
 6. `npm run auth:revoke -- --email recipient@example.invalid` blocks the account,
    its existing sessions and pending invitations. A browser session cannot
    administer invitations or revocations.
@@ -79,16 +79,16 @@ All calls use the same HTTPS origin with `credentials: "same-origin"`.
 Every POST requires `Content-Type: application/json` and the exact `Origin`.
 Cross-origin mutations are rejected; there is no CORS allowlist or token-paste UI.
 
-| Method | Path                            | Body / result                                                                 |
-| ------ | ------------------------------- | ----------------------------------------------------------------------------- |
-| GET    | `/auth`                         | Enrollment, sign-in and logout page                                           |
-| POST   | `/api/v1/auth/register/options` | `{ "token": "private-invitation" }`; registration options and ceremony cookie |
-| POST   | `/api/v1/auth/register/verify`  | SimpleWebAuthn registration response; session cookie on success               |
-| POST   | `/api/v1/auth/login/options`    | `{}`; discoverable-passkey authentication options and ceremony cookie         |
-| POST   | `/api/v1/auth/login/verify`     | SimpleWebAuthn authentication response; new session cookie on success         |
-| POST   | `/api/v1/auth/logout`           | `{}`; revokes current server session and clears cookies                       |
-| GET    | `/api/v1/me`                    | Verified session user and current gate permissions                            |
-| GET    | `/api/v1/gates/mock/status`     | Fresh simulated telemetry for a session with mock read permission             |
+| Method | Path                            | Body / result                                                                        |
+| ------ | ------------------------------- | ------------------------------------------------------------------------------------ |
+| GET    | `/auth`                         | Enrollment, sign-in and optional display-name page                                   |
+| POST   | `/api/v1/auth/register/options` | `{ "token": "private-invitation" }`; registration options and ceremony cookie        |
+| POST   | `/api/v1/auth/register/verify`  | SimpleWebAuthn registration response with optional `name`; session cookie on success |
+| POST   | `/api/v1/auth/login/options`    | `{}`; discoverable-passkey authentication options and ceremony cookie                |
+| POST   | `/api/v1/auth/login/verify`     | SimpleWebAuthn authentication response; new session cookie on success                |
+| POST   | `/api/v1/auth/logout`           | `{}`; revokes current server session and clears cookies                              |
+| GET    | `/api/v1/me`                    | Verified session user and current gate permissions                                   |
+| GET    | `/api/v1/gates/mock/status`     | Fresh simulated telemetry for a session with mock read permission                    |
 
 Use `startRegistration({ optionsJSON })` / `startAuthentication({ optionsJSON })`
 from SimpleWebAuthn's browser package. The browser handles the opaque
@@ -186,3 +186,20 @@ idempotency retention, expiry, actor attribution, outcome queries, concurrency
 and last-use records. It never queues commands offline or replays an ambiguous
 operation after reconnect. Backend deduplication alone cannot guarantee
 exactly-once physical execution.
+
+### Display names (2026-12-04)
+
+Users have an optional `name` stored separately from their email. Registration
+accepts `name` beside the WebAuthn proof; omitted or empty names preserve the email
+fallback. Names are trimmed, normalized to NFC and limited to 80 characters without
+control characters. Invalid names return `400 INVALID_NAME`.
+
+`POST /api/v1/auth/profile` accepts `{ "name": "Éva" }` and returns the saved name.
+It requires the current session, same-origin JSON, and the auth rate limit. It only
+updates that user's name, never email, credentials or gate permissions. Missing or
+expired sessions return 401. Existing users are offered optional name setup on their
+next sign-in. `/api/v1/me` returns the persisted name or null.
+
+An idempotent additive SQLite migration introduces `users.name`; existing users,
+passkeys and sessions are preserved. Runtime tests cover upgrading an old schema,
+repeated object initialization, name persistence, origin checks and expired sessions.

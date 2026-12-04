@@ -28,6 +28,7 @@ export function useLiveGate() {
     let pending = false;
     let failures = 0;
     let nextReadAt = 0;
+    let lastResumeAt = 0;
     let session: Session | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -35,13 +36,22 @@ export function useLiveGate() {
 
     const pageVisible = () => document.visibilityState !== 'hidden';
 
-    async function refresh() {
+    async function refresh(force = false) {
       if (disposed || stopped || pending || !pageVisible()) return;
-      if (Date.now() < nextReadAt) {
+      clearTimeout(timer);
+      if (!force && Date.now() < nextReadAt) {
         timer = setTimeout(refresh, nextReadAt - Date.now());
         return;
       }
       pending = true;
+      if (force) {
+        session = undefined;
+        setState((previous) => ({
+          ...previous,
+          refreshing: true,
+          message: 'Checking device…',
+        }));
+      }
       controller = new AbortController();
       timeout = setTimeout(() => controller?.abort(), 10_000);
       try {
@@ -140,10 +150,22 @@ export function useLiveGate() {
     function visibilityChanged() {
       setNow(Date.now());
       clearTimeout(timer);
-      if (pageVisible()) void refresh();
+      if (pageVisible()) resume();
+    }
+    function resume() {
+      if (!pageVisible() || stopped || disposed || pending) return;
+      if (Date.now() - lastResumeAt < 1_000) {
+        clearTimeout(timer);
+        timer = setTimeout(refresh, Math.max(0, nextReadAt - Date.now()));
+        return;
+      }
+      lastResumeAt = Date.now();
+      void refresh(true);
     }
     const clock = setInterval(() => setNow(Date.now()), 1_000);
     document.addEventListener('visibilitychange', visibilityChanged);
+    window.addEventListener('focus', resume);
+    window.addEventListener('online', resume);
     void refresh();
     return () => {
       disposed = true;
@@ -152,6 +174,8 @@ export function useLiveGate() {
       clearTimeout(timeout);
       clearInterval(clock);
       document.removeEventListener('visibilitychange', visibilityChanged);
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('online', resume);
     };
   }, []);
 

@@ -186,9 +186,9 @@ it('redirects to passkey sign-in without polling or sample identity when unautho
   renderLive();
   await advance(120_000);
   expect(
-    screen.getByRole('link', { name: /sign in with passkey/i }),
-  ).toHaveAttribute('href', '/auth');
-  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent('Sign in');
+    screen.queryByRole('link', { name: /sign in with passkey/i }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Signed-in user')).not.toBeInTheDocument();
   expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
     'Unavailable',
   );
@@ -235,8 +235,9 @@ it('refreshes no sooner than 30 seconds and stops after session expiry', async (
   statusBody = { error: 'UNAUTHORIZED' };
   await advance(1);
   expect(
-    screen.getByRole('link', { name: /sign in with passkey/i }),
-  ).toBeInTheDocument();
+    screen.queryByRole('link', { name: /sign in with passkey/i }),
+  ).not.toBeInTheDocument();
+  expect(location.replace).toHaveBeenCalledWith('/auth');
   expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
     'Unavailable',
   );
@@ -304,4 +305,38 @@ it.each([
   expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
     'Unavailable',
   );
+});
+
+it('refreshes immediately on return, rechecks identity, and avoids duplicate reads', async () => {
+  renderLive();
+  await advance();
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  await advance(5_000);
+  sessionBody = { ...session, user: { ...session.user, name: 'Éva' } };
+  statusBody = {
+    ...telemetry,
+    temperature: 33,
+    observedAt: new Date().toISOString(),
+  };
+  visibility.mockReturnValue('visible');
+  fireEvent(document, new Event('visibilitychange'));
+  fireEvent(window, new Event('focus'));
+  await advance();
+  expect(screen.getByLabelText('Device temperature')).toHaveTextContent(
+    '33.0 °C',
+  );
+  expect(screen.getByLabelText('Signed-in user')).toHaveTextContent('Éva');
+  expect(requests).toHaveBeenCalledTimes(4);
+  fireEvent(window, new Event('focus'));
+  await advance();
+  expect(requests).toHaveBeenCalledTimes(4);
+  visibility.mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  visibility.mockReturnValue('visible');
+  fireEvent(document, new Event('visibilitychange'));
+  await advance(30_000);
+  expect(requests).toHaveBeenCalledTimes(5);
 });

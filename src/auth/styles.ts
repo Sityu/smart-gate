@@ -12,6 +12,11 @@ export const authStyles = `
   .gate-illustration svg { display: block; width: 100%; height: auto; }
   h1 { margin: 0; font-size: 32px; font-weight: 550; letter-spacing: -1.2px; line-height: 1.2; }
   .intro { margin: 14px auto 28px; max-width: 29ch; color: #b7bfce; font-size: 16px; line-height: 1.6; }
+  .name-field { text-align: left; margin-bottom: 20px; }
+  .name-field label { display: block; margin-bottom: 8px; color: #e2e6ee; font-size: 14px; }
+  .name-field label span { color: #929eaf; }
+  .name-field input { width: 100%; padding: 14px; border: 1px solid #495363; border-radius: 12px; background: #15171c; color: #eef0f4; font: inherit; }
+  .name-field input:focus-visible { outline: 2px solid #89b0ff; outline-offset: 3px; }
   button, a { -webkit-tap-highlight-color: transparent; }
   button { font: inherit; cursor: pointer; }
   .button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; padding: 14px 18px; border: 1px solid transparent; border-radius: 14px; font-size: 16px; font-weight: 600; transition: background .15s, opacity .15s; }
@@ -35,9 +40,8 @@ export const authStyles = `
   summary::after { content: ' +'; padding-left: 4px; color: #89b0ff; }
   details[open] summary::after { content: ' −'; }
   details p { margin: 12px 0 0; }
-  footer { display: flex; align-items: center; justify-content: center; gap: 24px; min-height: 44px; }
-  footer a, .text-button { padding: 10px 4px; border: 0; background: transparent; color: #aeb8c9; font-size: 13px; text-decoration: none; }
-  footer a:hover, .text-button:hover { color: #eef0f4; }
+  .text-button { padding: 10px 4px; border: 0; background: transparent; color: #aeb8c9; font-size: 13px; text-decoration: none; }
+  .text-button:hover { color: #eef0f4; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (max-width: 360px) { .shell { padding: 24px 16px 16px; } .card { padding: 28px 20px 22px; } h1 { font-size: 28px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

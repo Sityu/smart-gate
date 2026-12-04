@@ -37,7 +37,7 @@ async function invite() {
   expect(response.status).toBe(201);
   return (await response.json<{ token: string }>()).token;
 }
-async function enroll() {
+async function enroll(name?: string) {
   const token = await invite();
   const response = await call('/api/v1/auth/register/options', { token });
   expect(response.status).toBe(200);
@@ -50,7 +50,7 @@ async function enroll() {
   const proof = await key.registration(options.challenge);
   const done = await call(
     '/api/v1/auth/register/verify',
-    proof,
+    { ...proof, name },
     cookie(response),
   );
   expect(done.status).toBe(200);
@@ -409,4 +409,72 @@ it('revocation blocks pending enrollment and subsequent passkey sign-in', async 
       )
     ).status,
   ).toBe(401);
+});
+
+it('stores an optional registration name and retains it across eviction', async () => {
+  const { session } = await enroll('  Éva Sandorfi  ');
+  await evictDurableObject(env.HOUSEHOLD_AUTH.getByName('home'));
+  expect(
+    await (await call('/api/v1/me', undefined, session)).json(),
+  ).toMatchObject({
+    user: { email, name: 'Éva Sandorfi' },
+    gates: [{ id: 'mock', permissions: ['read'] }],
+  });
+});
+
+it('lets an existing signed-in user set a name without changing identity or permissions', async () => {
+  const { session } = await enroll();
+  expect((await call('/api/v1/auth/profile', { name: 'Éva' })).status).toBe(
+    401,
+  );
+  expect(
+    (
+      await call(
+        '/api/v1/auth/profile',
+        { name: 'Éva' },
+        session,
+        false,
+        'https://evil.invalid',
+      )
+    ).status,
+  ).toBe(403);
+  for (const name of ['', ' ', 'x'.repeat(81), 42, 'line\nfeed']) {
+    expect((await call('/api/v1/auth/profile', { name }, session)).status).toBe(
+      400,
+    );
+  }
+  expect(
+    (
+      await call(
+        '/api/v1/auth/profile',
+        { name: ' Éva ', email: 'other@example.invalid' },
+        session,
+      )
+    ).status,
+  ).toBe(200);
+  await evictDurableObject(env.HOUSEHOLD_AUTH.getByName('home'));
+  expect(
+    await (await call('/api/v1/me', undefined, session)).json(),
+  ).toMatchObject({
+    user: { email, name: 'Éva' },
+    gates: [{ id: 'mock', permissions: ['read'] }],
+  });
+  await call('/api/v1/auth/logout', {}, session);
+  expect(
+    (await call('/api/v1/auth/profile', { name: 'Changed' }, session)).status,
+  ).toBe(401);
+});
+
+it('adds the name column to existing users without losing sessions and can reopen repeatedly', async () => {
+  const { session } = await enroll();
+  const stub = env.HOUSEHOLD_AUTH.getByName('home');
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec('ALTER TABLE users DROP COLUMN name');
+  });
+  for (let i = 0; i < 2; i++) {
+    await evictDurableObject(stub);
+    expect(
+      await (await call('/api/v1/me', undefined, session)).json(),
+    ).toMatchObject({ user: { email, name: null } });
+  }
 });

@@ -105,6 +105,7 @@ export function createBrowserApi(env: Env) {
     'login/options',
     'login/verify',
     'logout',
+    'profile',
     'admin/invites',
     'admin/revoke',
     'admin/mock-control',
@@ -139,7 +140,13 @@ export function createBrowserApi(env: Env) {
           reply = await auth().registrationOptions(body.token);
           break;
         case 'register/verify':
-          reply = await auth().register(ceremony, body);
+          reply = await auth().register(ceremony, body, body.name);
+          break;
+        case 'profile':
+          reply = await auth().updateProfile(
+            getCookie(c, sessionCookie) ?? '',
+            body.name,
+          );
           break;
         case 'login/options':
           reply = await auth().loginOptions();

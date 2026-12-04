@@ -4,10 +4,13 @@ import {
 } from '@simplewebauthn/browser';
 const output = document.querySelector('#result');
 const buttons = [...document.querySelectorAll('button')];
+const nameField = document.querySelector('#name-field');
+const nameInput = document.querySelector('#display-name');
 let invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
 history.replaceState(null, '', location.pathname);
 document.querySelector('#enroll').hidden = !invitation;
 if (invitation) {
+  nameField.hidden = false;
   document.querySelector('#heading').textContent = 'Set up your access';
   document.querySelector('#intro').textContent =
     'You’re invited. Create a passkey to access your gate.';
@@ -46,6 +49,7 @@ async function run(button, action) {
         'Sign-in is temporarily unavailable. Please try again shortly.',
       AUTH_NOT_CONFIGURED:
         'Sign-in is temporarily unavailable. Please try again shortly.',
+      INVALID_NAME: 'Enter a name of up to 80 characters without line breaks.',
     };
     message(
       error.name === 'NotAllowedError'
@@ -68,7 +72,10 @@ document.querySelector('#enroll').onclick = (event) =>
     message('Follow your device’s prompt to create a passkey.');
     const response = await startRegistration({ optionsJSON });
     message('Saving your passkey…');
-    await request('/api/v1/auth/register/verify', response);
+    await request('/api/v1/auth/register/verify', {
+      ...response,
+      name: nameInput.value.trim(),
+    });
     invitation = null;
     document.querySelector('#enroll').hidden = true;
     message('You’re ready. Opening gate control…', 'success');
@@ -82,12 +89,27 @@ document.querySelector('#login').onclick = (event) =>
     const response = await startAuthentication({ optionsJSON });
     message('Verifying your passkey…');
     await request('/api/v1/auth/login/verify', response);
+    const { user } = await request('/api/v1/me');
+    if (!user.name) {
+      document.querySelector('#heading').textContent = 'Add your name';
+      document.querySelector('#intro').textContent =
+        'Show your name in gate control instead of your email.';
+      nameField.hidden = false;
+      document.querySelector('#login').hidden = true;
+      document.querySelector('#enroll').hidden = true;
+      document.querySelector('#save-name').hidden = false;
+      document.querySelector('#skip-name').hidden = false;
+      message('You’re signed in. You can also skip this step.');
+      nameInput.focus();
+      return;
+    }
     message('You’re signed in. Opening gate control…', 'success');
     location.replace('/');
   });
-document.querySelector('#logout').onclick = (event) =>
+document.querySelector('#save-name').onclick = (event) =>
   run(event.currentTarget, async () => {
-    message('Signing out…');
-    await request('/api/v1/auth/logout', {});
-    message('You’re signed out on this device.', 'success');
+    message('Saving your name…');
+    await request('/api/v1/auth/profile', { name: nameInput.value.trim() });
+    location.replace('/');
   });
+document.querySelector('#skip-name').onclick = () => location.replace('/');

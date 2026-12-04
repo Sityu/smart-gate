@@ -35,8 +35,9 @@ continues independently in the original chat.
 
 Invite-only passkey enrollment and sign-in are deployed at
 [the sign-in page](https://smart-gate.sandorfi-istvan.workers.dev/auth).
-Successful sign-in or enrollment returns automatically to the gate app. The sign-in
-page also provides logout; mock telemetry appears in the gate app. Production frontend builds
+Registration accepts an optional display name. Existing users without a name can
+add one or skip after sign-in, then return to the gate app. Sign out is available
+in the gate header; the sign-in page has no Back to gate or Sign out links. Production frontend builds
 connect to the same session and mock-status API; Vite development keeps the demo.
 Connected controllers can use full opening and STOP against the mock; partial opening remains disabled. The owner confirmed phone enrollment, mock status,
 logout and repeat passkey sign-in on 2026-12-03.

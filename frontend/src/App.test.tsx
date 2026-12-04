@@ -290,8 +290,8 @@ describe('gate controls', () => {
       '24.2 °C',
     );
     expect(
-      screen.getByRole('link', { name: 'Sign in with passkey' }),
-    ).toHaveAttribute('href', '/auth');
+      screen.queryByRole('link', { name: 'Sign in with passkey' }),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(3);
   });
 
@@ -476,3 +476,34 @@ describe('gate controls', () => {
     expectUnavailable();
   });
 });
+
+it('ages relative opening history and reveals the full Hungarian date on tap', async () => {
+  render(<App lastOpenedAt="2026-12-03T13:55:00Z" />);
+  await advance();
+  const history = screen.getByLabelText('Last opened');
+  expect(history.querySelector('summary')).toHaveTextContent('5 minutes ago');
+  fireEvent.click(history.querySelector('summary')!);
+  expect(history.querySelector('details')).toHaveAttribute('open');
+  expect(history).toHaveTextContent('2026. 12. 03.');
+  await advance(60_000);
+  expect(history.querySelector('summary')).toHaveTextContent('6 minutes ago');
+});
+
+it.each([
+  ['fresh', 'connection-online'],
+  ['offline', 'connection-offline'],
+  ['stale', 'connection-uncertain'],
+  ['failure', 'connection-uncertain'],
+])(
+  'distinguishes confirmed connectivity from uncertainty for %s',
+  async (scenario, color) => {
+    setScenario(scenario);
+    render(<App />);
+    await advance();
+    expect(
+      screen
+        .getByLabelText('Device connection')
+        .querySelector('.connection-indicator'),
+    ).toHaveClass(color);
+  },
+);
