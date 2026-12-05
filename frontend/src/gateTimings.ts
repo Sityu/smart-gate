@@ -1,0 +1,11 @@
+export const gateTimings = {
+  fullOpeningMs: 28_000,
+  fullClosingMs: 28_000,
+  partialOpeningMs: 9_500,
+  demoPartialOpeningMs: 3_300,
+  autoCloseDelayMs: 44_000,
+  frameIntervalMs: 100,
+} as const;
+
+// Closing duration scales with position: fullClosingMs × this fraction after a partial opening.
+export const partialOpeningFraction = 0.22;

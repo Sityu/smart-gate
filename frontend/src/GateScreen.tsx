@@ -15,7 +15,7 @@ import { OpeningTime } from './OpeningTime';
 import { AccountMenu } from './AccountMenu';
 import { WifiSignal } from './WifiSignal';
 import type { OpeningEntry } from './api';
-import { demoDurationMs } from './demo';
+import { gateTimings } from './gateTimings';
 import type { useGateDemo } from './useGateDemo';
 import type { ReactNode } from 'react';
 
@@ -52,7 +52,7 @@ export function GateScreen({
   signInRequired = false,
   canPedestrian,
   pedestrianSupported,
-  partialOpeningDurationMs = demoDurationMs.pedestrian,
+  partialOpeningDurationMs = gateTimings.demoPartialOpeningMs,
   recovery,
 }: {
   gate: ReturnType<typeof useGateDemo>;
@@ -267,8 +267,8 @@ export function GateScreen({
           </button>
           <button
             className="control-button gate-button"
-            aria-label={closeNext ? 'Close gate' : 'Full opening'}
-            title={closeNext ? 'Close gate' : 'Full opening'}
+            aria-label="Full opening"
+            title="Full opening"
             aria-disabled={!gate.canSimulate}
             aria-busy={action === 'start'}
             aria-describedby="interaction-status"
@@ -277,11 +277,10 @@ export function GateScreen({
             <span className="control-icon">
               <CarIcon />
             </span>
-            {closeNext && <span className="control-caption">Close gate</span>}
             {action === 'start' && (
               <span
                 className="action-progress"
-                style={{ animationDuration: `${demoDurationMs.start}ms` }}
+                style={{ animationDuration: `${gateTimings.fullOpeningMs}ms` }}
                 aria-hidden="true"
               />
             )}
@@ -296,7 +295,7 @@ export function GateScreen({
           onClick={() => gate.simulate('start', 'stop')}
         >
           <Square size={16} fill="currentColor" aria-hidden="true" />
-          STOP
+          {closeNext ? 'Close gate' : 'STOP'}
         </button>
 
         {recovery}

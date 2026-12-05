@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  demoDurationMs,
-  fullOpeningMs,
-  fullClosingMs,
-  partialOpeningFraction,
-} from './demo';
+import { gateTimings, partialOpeningFraction } from './gateTimings';
 
 type Action = 'start' | 'pedestrian';
 type Cycle = {
@@ -21,7 +16,6 @@ export type GateFrame = {
   phase: 'closed' | 'opening' | 'holding' | 'closing' | 'paused';
   seconds: number;
 };
-const holdMs = 44_000;
 const closed: GateFrame = { position: 0, phase: 'closed', seconds: 0 };
 
 export function isOpenCountdown(frame: GateFrame) {
@@ -45,7 +39,7 @@ function frameAt(cycle: Cycle, now: number): GateFrame {
       phase: cycle.paused ? 'paused' : 'holding',
       seconds: Math.ceil((cycle.closingAt - now) / 1_000),
     };
-  const closingDuration = cycle.target * fullClosingMs;
+  const closingDuration = cycle.target * gateTimings.fullClosingMs;
   if (!closingDuration) return closed;
   const closing = (now - cycle.closingAt) / closingDuration;
   return {
@@ -56,7 +50,7 @@ function frameAt(cycle: Cycle, now: number): GateFrame {
 }
 
 export function useGateAnimation({
-  partialOpeningMs = demoDurationMs.pedestrian,
+  partialOpeningMs = gateTimings.demoPartialOpeningMs,
 }: { partialOpeningMs?: number } = {}) {
   const [cycle, setCycle] = useState<Cycle | null>(null);
   const [pausedAt, setPausedAt] = useState<number | null>(null);
@@ -78,10 +72,13 @@ export function useGateAnimation({
       const nextBoundary = [
         cycle.startedAt + cycle.duration,
         cycle.closingAt,
-        cycle.closingAt + cycle.target * fullClosingMs,
+        cycle.closingAt + cycle.target * gateTimings.fullClosingMs,
       ].find((boundary) => boundary > currentTime);
       if (nextBoundary !== undefined)
-        timer = setTimeout(tick, Math.min(100, nextBoundary - currentTime));
+        timer = setTimeout(
+          tick,
+          Math.min(gateTimings.frameIntervalMs, nextBoundary - currentTime),
+        );
     };
     tick();
     document.addEventListener('visibilitychange', tick);
@@ -95,45 +92,42 @@ export function useGateAnimation({
     (action: Action) => {
       const startedAt = Date.now();
       const current = cycle ? frameAt(cycle, pausedAt ?? startedAt) : closed;
+      if (current.phase !== 'closed' && pausedAt === null) return false;
       if (action === 'pedestrian' && current.phase !== 'closed') return false;
-      // A throttled tab may still show the countdown after closing has started.
-      if (canClose && !isOpenCountdown(current)) {
-        setNow(startedAt);
-        return false;
-      }
       const target = action === 'start' ? 1 : partialOpeningFraction;
       const travelMs =
         action === 'pedestrian'
           ? partialOpeningMs / partialOpeningFraction
-          : fullOpeningMs;
+          : gateTimings.fullOpeningMs;
       const duration = Math.abs(target - current.position) * travelMs;
-      if (cycle && isOpenCountdown(current)) {
-        setCycle({ ...cycle, paused: false, closingAt: startedAt });
-      } else {
-        setCycle({
-          action,
-          startedAt,
-          duration,
-          closingAt: startedAt + duration + holdMs,
-          from: current.position,
-          target,
-        });
-      }
+      setCycle({
+        action,
+        startedAt,
+        duration,
+        closingAt: startedAt + duration + gateTimings.autoCloseDelayMs,
+        from: current.position,
+        target,
+      });
       setPausedAt(null);
       beforeStop.current = null;
       setNow(startedAt);
       return true;
     },
-    [cycle, canClose, partialOpeningMs, pausedAt],
+    [cycle, partialOpeningMs, pausedAt],
   );
   const stop = useCallback(() => setPausedAt(Date.now()), []);
   function pressStop() {
-    if (!cycle || !active) return;
+    if (!cycle || pausedAt !== null || (!active && !canClose)) return false;
     const pressedAt = Date.now();
-    beforeStop.current = cycle;
     const current = frameAt(cycle, pressedAt);
-    if (current.phase === 'holding') {
-      setCycle({ ...cycle, closingAt: pressedAt });
+    // Do not turn a stale Close gate tap into STOP (or a stale STOP into closing).
+    if (current.phase === 'closed' || isOpenCountdown(current) !== canClose) {
+      setNow(pressedAt);
+      return false;
+    }
+    beforeStop.current = cycle;
+    if (isOpenCountdown(current)) {
+      setCycle({ ...cycle, paused: false, closingAt: pressedAt });
       setNow(pressedAt);
     } else {
       setCycle({
@@ -142,11 +136,12 @@ export function useGateAnimation({
         duration: 0,
         target: current.position,
         from: current.position,
-        closingAt: pressedAt + holdMs,
+        closingAt: pressedAt + gateTimings.autoCloseDelayMs,
         paused: true,
       });
       setNow(pressedAt);
     }
+    return true;
   }
   // A rejected request leaves the previous movement/hold schedule in effect.
   const resume = useCallback(() => {
@@ -161,7 +156,9 @@ export function useGateAnimation({
     canClose,
     action: frame.phase === 'opening' && cycle ? cycle.action : null,
     completed: !!cycle && frame.phase === 'closed',
-    endsAt: cycle ? cycle.closingAt + cycle.target * fullClosingMs : 0,
+    endsAt: cycle
+      ? cycle.closingAt + cycle.target * gateTimings.fullClosingMs
+      : 0,
     start,
     stop,
     pressStop,

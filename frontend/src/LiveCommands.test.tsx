@@ -20,12 +20,10 @@ async function advance(ms = 0) {
   await act(() => vi.advanceTimersByTimeAsync(ms));
 }
 function car() {
-  return screen
-    .getAllByRole('button', { name: /Full opening|Close gate/i })
-    .at(-1)!;
+  return screen.getByRole('button', { name: 'Full opening' });
 }
 function stop() {
-  return screen.getByRole('button', { name: 'STOP' });
+  return screen.getByRole('button', { name: /^(STOP|Close gate)$/ });
 }
 beforeEach(() => {
   vi.stubGlobal('location', { replace: vi.fn() });
@@ -141,6 +139,50 @@ beforeEach(() => {
     }),
   );
 });
+
+it.each(['Full opening', 'Partial opening'])(
+  'keeps both opening controls locked and switches STOP to Close gate after pausing %s',
+  async (name) => {
+    render(<App mode="live" />);
+    await advance();
+    const full = screen.getByRole('button', { name: 'Full opening' });
+    const partial = screen.getByRole('button', { name: 'Partial opening' });
+    fireEvent.click(screen.getByRole('button', { name }));
+    await advance();
+    await advance(2_000);
+    for (const control of [full, partial]) {
+      expect(control).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(control);
+    }
+    expect(posted).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
+    const close = screen.getByRole('button', { name: 'Close gate' });
+    expect(close).toHaveClass('stop-button');
+    expect(close).toHaveAttribute('aria-disabled', 'true');
+    await advance();
+    await advance(1_000);
+    expect(close).toHaveAttribute('aria-disabled', 'false');
+    for (const control of [full, partial]) {
+      expect(control).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(control);
+    }
+    expect(posted).toHaveLength(2);
+    fireEvent.click(close);
+    fireEvent.click(close);
+    await advance();
+    expect(posted).toHaveLength(3);
+    expect(posted[2].path).toBe('/api/v1/gates/main/stop');
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      /^Closing$/,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Closing');
+    expect(close).toHaveAccessibleName('STOP');
+    await advance(28_000);
+    for (const control of [full, partial])
+      expect(control).toHaveAttribute('aria-disabled', 'false');
+    expect(close).toHaveAttribute('aria-disabled', 'true');
+  },
+);
 
 it.each([401, 403])(
   'disables commands after an authorization failure (%s)',
@@ -383,7 +425,7 @@ it.each([false, true])(
       await advance();
       await advance(1_000);
     }
-    fireEvent.click(car());
+    fireEvent.click(stop());
     expect(screen.getByRole('status')).toHaveTextContent(
       'Sending closing request',
     );
@@ -395,8 +437,9 @@ it.each([false, true])(
     expect(screen.getByRole('status')).toHaveTextContent(
       'Closing request acknowledged.',
     );
-    expect(JSON.parse(String(posted.at(-1)!.options.body)).intent).toBe(
-      'full_open',
+    expect(posted.at(-1)!.path).toBe('/api/v1/gates/main/stop');
+    expect(JSON.parse(String(posted.at(-1)!.options.body))).not.toHaveProperty(
+      'intent',
     );
     await advance(28_000);
     fireEvent.click(car());
@@ -414,7 +457,7 @@ it('preserves closing feedback across a lost response, remount and explicit reco
   await advance();
   await advance(28_000);
   loseResponse = true;
-  fireEvent.click(car());
+  fireEvent.click(stop());
   await advance();
   expect(screen.getByRole('status')).toHaveTextContent(
     'Closing outcome unknown',
@@ -452,7 +495,7 @@ it('identifies a failed closing request as closing', async () => {
   await advance();
   await advance(28_000);
   terminal = 'failed';
-  fireEvent.click(car());
+  fireEvent.click(stop());
   await advance();
   await advance(1_000);
   expect(screen.getByRole('status')).toHaveTextContent('Closing failed.');
@@ -482,7 +525,9 @@ it.each([
     fireEvent.click(partial);
     await advance();
     expect(posted).toHaveLength(requestCount);
-    expect(car()).toHaveAttribute('aria-disabled', 'false');
+    expect(car()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(car());
+    expect(posted).toHaveLength(requestCount);
     expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
       /closes in/i,
     );
@@ -514,8 +559,8 @@ it.each([
     fireEvent.click(partial);
     await advance();
     expect(posted).toHaveLength(2);
-    expect(posted[1].path).toBe('/api/v1/gates/main/trigger');
-    expect(JSON.parse(String(posted[1].options.body)).intent).toBe('full_open');
+    expect(posted[1].path).toBe('/api/v1/gates/main/stop');
+    expect(JSON.parse(String(posted[1].options.body)).intent).toBeUndefined();
     expect(
       new Headers(posted[1].options.headers).get('Idempotency-Key'),
     ).not.toBe(new Headers(posted[0].options.headers).get('Idempotency-Key'));
@@ -549,12 +594,12 @@ it('keeps countdown closing disabled until the opening request is acknowledged',
   await advance();
   fireEvent.click(car());
   await advance(28_000);
-  expect(car()).toHaveAttribute('aria-disabled', 'true');
-  fireEvent.click(car());
+  expect(stop()).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(stop());
   expect(posted).toHaveLength(1);
   terminal = 'acknowledged';
   await advance(1_000);
-  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
 });
 
 it('does not send a closing pulse after the countdown elapsed before the UI refreshed', async () => {
@@ -563,17 +608,19 @@ it('does not send a closing pulse after the countdown elapsed before the UI refr
   fireEvent.click(car());
   await advance();
   await advance(28_000);
-  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
   // Renew telemetry before jumping past the closing boundary without a render.
   await advance(30_000);
   vi.setSystemTime(Date.now() + 14_000);
-  fireEvent.click(car());
+  fireEvent.click(stop());
   await advance();
   expect(posted).toHaveLength(1);
+  expect(stop()).toHaveAccessibleName('STOP');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
   expect(car()).toHaveAttribute('aria-disabled', 'true');
 });
 
-it('keeps on-foot disabled while the car control closes a paused partial opening', async () => {
+it('keeps opening controls disabled while the bottom control closes a paused partial opening', async () => {
   render(<App mode="live" />);
   await advance();
   fireEvent.click(screen.getByRole('button', { name: /partial opening/i }));
@@ -584,11 +631,11 @@ it('keeps on-foot disabled while the car control closes a paused partial opening
   await advance(1_000);
   fireEvent.click(screen.getByRole('button', { name: 'Partial opening' }));
   expect(posted).toHaveLength(2);
-  fireEvent.click(car());
+  fireEvent.click(stop());
   await advance();
   expect(posted).toHaveLength(3);
-  expect(posted[2].path).toBe('/api/v1/gates/main/trigger');
-  expect(JSON.parse(String(posted[2].options.body)).intent).toBe('full_open');
+  expect(posted[2].path).toBe('/api/v1/gates/main/stop');
+  expect(JSON.parse(String(posted[2].options.body)).intent).toBeUndefined();
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
     /closing/i,
   );
@@ -822,7 +869,7 @@ it('tracks an expiring opening request and keeps partial opening disabled when u
   expect(car()).toHaveAttribute('aria-busy', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   await advance(27_000);
-  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
   expect(pedestrian).toHaveAttribute('aria-disabled', 'true');
   expect(pedestrian).toHaveAccessibleName('Partial opening');
   expect(pedestrian).not.toHaveTextContent('Close gate');
@@ -847,7 +894,7 @@ it('tracks an expiring opening request and keeps partial opening disabled when u
   expect(posted).toHaveLength(1);
 });
 
-it('sends STOP during the opening animation and immediately releases the animation lock', async () => {
+it('sends STOP during opening and enables Close gate after acknowledgement', async () => {
   render(<App mode="live" />);
   await advance();
   fireEvent.click(car());
@@ -861,13 +908,14 @@ it('sends STOP during the opening animation and immediately releases the animati
     expiresAt: '2026-12-03T14:00:16.000Z',
   });
   expect(car()).toHaveAttribute('aria-busy', 'false');
-  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
   await advance(1_000);
   expect(screen.getByRole('status')).toHaveTextContent(
     /stop request acknowledged/i,
   );
-  expect(stop()).toHaveAttribute('aria-disabled', 'true');
+  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  expect(stop()).toHaveAccessibleName('Close gate');
 });
 
 it('does not send commands without control permission or after status becomes stale', async () => {
@@ -904,7 +952,7 @@ it('shows tracked busy rejections without retrying STOP', async () => {
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   await advance(22_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
-  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
   await advance(72_000);
   expect(stop()).toHaveAttribute('aria-disabled', 'true');
 });
@@ -974,7 +1022,7 @@ it.each([3_000, 72_000])(
     await advance();
     expect(posted).toHaveLength(2);
     expect(posted[1].path).toBe('/api/v1/gates/main/stop');
-    expect(car()).toHaveAttribute('aria-disabled', 'false');
+    expect(car()).toHaveAttribute('aria-disabled', 'true');
     expect(stop()).toHaveAttribute('aria-disabled', 'true');
     const position = screen
       .getByTestId('sliding-gate-leaf')
@@ -1043,7 +1091,7 @@ it('restores the original hold when the early-close STOP request is rejected', a
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
     /closes in 43s/i,
   );
-  expect(car()).toHaveAttribute('aria-disabled', 'false');
+  expect(car()).toHaveAttribute('aria-disabled', 'true');
   expect(stop()).toHaveAttribute('aria-disabled', 'false');
   await advance(71_000);
   expect(car()).toHaveAttribute('aria-disabled', 'false');
@@ -1053,7 +1101,7 @@ it('restores the original hold when the early-close STOP request is rejected', a
   expect(posted).toHaveLength(2);
 });
 
-it('closes the paused gate when By car is pressed again and sends one deliberate request', async () => {
+it('closes the paused gate with the bottom Close gate control and sends one deliberate request', async () => {
   render(<App mode="live" />);
   await advance();
   fireEvent.click(car());
@@ -1062,15 +1110,15 @@ it('closes the paused gate when By car is pressed again and sends one deliberate
   fireEvent.click(stop());
   await advance();
   await advance(1_000);
-  fireEvent.click(car());
+  fireEvent.click(stop());
   await advance();
   expect(posted).toHaveLength(3);
-  expect(posted[2].path).toBe('/api/v1/gates/main/trigger');
+  expect(posted[2].path).toBe('/api/v1/gates/main/stop');
   expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
     /closing/i,
   );
   expect(car()).toHaveAttribute('aria-disabled', 'true');
-  expect(stop()).toHaveAttribute('aria-disabled', 'false');
+  expect(stop()).toHaveAttribute('aria-disabled', 'true');
   await advance(1_400);
   expect(
     Number(

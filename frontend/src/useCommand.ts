@@ -9,7 +9,7 @@ import type {
 
 type Entry = {
   request: CommandRequest;
-  // Display context only; closing still uses the full_open wire intent.
+  // Display context only; closing uses the existing single-pulse command.
   closing?: boolean;
   command?: CommandResult;
   phase: 'sending' | 'polling' | 'checking' | 'uncertain' | 'complete';
@@ -47,7 +47,7 @@ function restore(
         : undefined;
     return {
       request: { ...entry.request, device: gate.device },
-      closing: intent === 'full_open' && entry.closing === true,
+      closing: intent !== 'pedestrian' && entry.closing === true,
       command,
       phase: command ? 'polling' : 'uncertain',
     };
@@ -174,7 +174,7 @@ export function useCommand(
     )
       return;
     const next: Entry = {
-      closing: intent === 'full_open' && closing,
+      closing: intent !== 'pedestrian' && closing,
       request: {
         userId,
         device: gate.device,

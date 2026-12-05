@@ -12,15 +12,17 @@ function setScenario(scenario: string) {
 
 function buttons() {
   const [partial, full] = screen.getAllByRole('button', {
-    name: /partial opening|full opening|close gate/i,
+    name: /partial opening|full opening/i,
   });
   return [full, partial];
 }
 
 function expectCloseAvailable() {
-  const [full, partial] = buttons();
-  expect(full).toHaveAttribute('aria-disabled', 'false');
-  expect(partial).toHaveAttribute('aria-disabled', 'true');
+  expectUnavailable();
+  expect(screen.getByRole('button', { name: 'Close gate' })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
 }
 
 function expectUnavailable() {
@@ -65,7 +67,7 @@ describe('gate controls', () => {
       await advance();
       fireEvent.click(buttons()[index]);
       await advance(duration);
-      fireEvent.click(buttons()[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'Close gate' }));
       expect(screen.getByRole('status')).toHaveTextContent(
         'Sending closing request',
       );
@@ -80,7 +82,7 @@ describe('gate controls', () => {
     [0, 0, 28_000, 1],
     [1, 0, 3_300, 0.22],
   ])(
-    'closes completed opening %s using control %s during the countdown',
+    'closes completed opening %s using the bottom control during the countdown (case %s)',
     async (openingIndex, closingIndex, duration, target) => {
       render(<App />);
       await advance();
@@ -90,15 +92,14 @@ describe('gate controls', () => {
       await advance(1);
       const controls = buttons();
       expectCloseAvailable();
-      expect(controls[0]).toHaveAccessibleName('Close gate');
-      expect(controls[0]).toHaveAttribute('title', 'Close gate');
-      expect(controls[0]).toHaveTextContent('Close gate');
+      expect(controls[0]).toHaveAccessibleName('Full opening');
+      expect(controls[0]).not.toHaveTextContent('Close gate');
       expect(controls[1]).not.toHaveTextContent('Close gate');
       fireEvent.click(controls[1]);
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /closes in/i,
       );
-      fireEvent.click(controls[closingIndex]);
+      fireEvent.click(screen.getByRole('button', { name: 'Close gate' }));
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /^Closing$/,
       );
@@ -166,7 +167,8 @@ describe('gate controls', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       /STOP request acknowledged/i,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
+    fireEvent.click(buttons()[0]);
+    fireEvent.click(buttons()[1]);
     expect(screen.getByRole('status')).toHaveTextContent(
       /STOP request acknowledged/i,
     );
@@ -209,7 +211,7 @@ describe('gate controls', () => {
     [0, 0, 2_800, 1_400, 0.05],
     [1, 0, 1_500, 1_400, 0.05],
   ])(
-    'closes interrupted opening %s when control %s is pressed',
+    'closes interrupted opening %s using the bottom control (case %s)',
     async (openingIndex, nextIndex, pauseAfter, closingHalf, halfPosition) => {
       render(<App />);
       await advance();
@@ -225,7 +227,7 @@ describe('gate controls', () => {
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /closes in/i,
       );
-      fireEvent.click(buttons()[nextIndex]);
+      fireEvent.click(screen.getByRole('button', { name: 'Close gate' }));
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /closing/i,
       );
@@ -272,7 +274,8 @@ describe('gate controls', () => {
       fireEvent.click(stop);
       expect(stop).toHaveFocus();
       expect(active).toHaveAttribute('aria-busy', 'false');
-      expect(stop).toHaveAttribute('aria-disabled', 'true');
+      expect(stop).toHaveAttribute('aria-disabled', 'false');
+      expect(stop).toHaveAccessibleName('Close gate');
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /closes in 44s/i,
       );
@@ -310,7 +313,7 @@ describe('gate controls', () => {
   );
 
   it.each([3_000, 72_000])(
-    'allows STOP at %sms and enables car closing immediately',
+    'allows STOP at %sms and enables the bottom closing action immediately',
     async (elapsed) => {
       render(<App />);
       await advance();
@@ -346,13 +349,13 @@ describe('gate controls', () => {
     [0, 28_000, 1],
     [1, 3_300, 0.22],
   ])(
-    'closes opening %s immediately when STOP is pressed during the hold',
+    'closes opening %s immediately with Close gate during the hold',
     async (index, duration, target) => {
       render(<App />);
       await advance();
       fireEvent.click(buttons()[index]);
       await advance(duration + 5_000);
-      fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Close gate' }));
       expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
         /closing/i,
       );
@@ -532,7 +535,7 @@ describe('gate controls', () => {
     expectCloseAvailable();
     fireEvent.click(pedestrian);
     expectCloseAvailable();
-    fireEvent.click(gate);
+    fireEvent.click(screen.getByRole('button', { name: 'Close gate' }));
     expectUnavailable();
     expect(pedestrian).toHaveAttribute('aria-busy', 'false');
     await advance(35_000);

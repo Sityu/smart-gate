@@ -93,7 +93,7 @@ export function useGateDemo(scenario: Scenario) {
     !!observation?.telemetry &&
     !observation.issue &&
     observation.device === 'online';
-  const canSimulate = deviceReady && (!animation.active || animation.canClose);
+  const canSimulate = deviceReady && animation.frame.phase === 'closed';
 
   function simulate(nextAction: DemoAction, intent: 'open' | 'stop' = 'open') {
     if (
@@ -103,19 +103,14 @@ export function useGateDemo(scenario: Scenario) {
     )
       return;
     if (intent === 'stop') {
-      if (!animation.active || Date.now() >= animation.endsAt) return;
-      animation.pressStop();
-      showCommandFeedback('STOP');
+      if (!animation.pressStop()) return;
+      showCommandFeedback(animation.canClose ? 'Closing' : 'STOP');
       return;
     }
     if (!canSimulate) return;
     if (!animation.start(nextAction)) return;
     showCommandFeedback(
-      animation.canClose
-        ? 'Closing'
-        : nextAction === 'pedestrian'
-          ? 'Partial opening'
-          : 'Opening',
+      nextAction === 'pedestrian' ? 'Partial opening' : 'Opening',
     );
   }
 
@@ -134,7 +129,7 @@ export function useGateDemo(scenario: Scenario) {
           ? ('completed' as const)
           : null,
     canSimulate,
-    canStop: deviceReady && animation.active,
+    canStop: deviceReady && (animation.active || animation.canClose),
     simulate,
   };
 }
