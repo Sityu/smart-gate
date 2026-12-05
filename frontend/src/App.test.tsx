@@ -57,6 +57,75 @@ afterEach(() => {
 });
 
 describe('gate controls', () => {
+  it('explains disabled opening controls briefly without hiding command feedback', async () => {
+    render(<App />);
+    await advance();
+    fireEvent.click(buttons()[0]);
+    fireEvent.click(buttons()[1]);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Sending opening request',
+    );
+    await advance(5_000);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    fireEvent.click(buttons()[1]);
+    expect(screen.getByRole('status')).toHaveTextContent('Gate is opening.');
+    await advance(3_000);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await advance(20_000);
+    fireEvent.click(buttons()[0]);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Use Close gate below.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close gate' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Sending closing request',
+    );
+    await advance(5_000);
+    fireEvent.click(buttons()[0]);
+    expect(screen.getByRole('status')).toHaveTextContent('Gate is closing.');
+    expectUnavailable();
+  });
+
+  it('removes an opening hint when the phase changes', async () => {
+    render(<App />);
+    await advance();
+    fireEvent.click(buttons()[0]);
+    await advance(27_000);
+    fireEvent.click(buttons()[1]);
+    expect(screen.getByRole('status')).toHaveTextContent('Gate is opening.');
+    await advance(1_000);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it.each([false, true])(
+    'warns only in the final five seconds of the countdown (paused: %s)',
+    async (paused) => {
+      render(<App />);
+      await advance();
+      fireEvent.click(buttons()[0]);
+      await advance(paused ? 2_000 : 28_000);
+      if (paused) fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
+      await advance(38_900);
+      expect(screen.getByLabelText('Gate illustration')).not.toHaveTextContent(
+        'Closing soon',
+      );
+      await advance(100);
+      expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+        'Closing soon · 5s',
+      );
+      expect(screen.getAllByText('Closing soon · 5s')).toHaveLength(1);
+      await advance(4_000);
+      expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+        'Closing soon · 1s',
+      );
+      await advance(1_000);
+      expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+        /^Closing$/,
+      );
+      expect(screen.queryByText(/Closing soon/)).not.toBeInTheDocument();
+    },
+  );
+
   it.each([
     [0, 28_000],
     [1, 3_300],

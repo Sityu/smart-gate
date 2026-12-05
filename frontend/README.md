@@ -326,7 +326,13 @@ pressing Escape dismisses the popup.
 
 Opening controls use slightly larger icons without the normal Partial/Full opening
 captions. They remain disabled throughout the gate cycle. The bottom button
-changes from **STOP** to **Close gate** during the open or paused countdown.
+changes from **STOP** to **Close gate** during the open or paused countdown. STOP keeps its
+red background and square icon; Close gate uses inward arrows and a blue outline.
+Tapping a disabled opening control shows a three-second explanation in the existing
+feedback area when no command result or status message is present. Hints disappear
+when the movement phase changes and never replace request progress or errors.
+The final five seconds of an open or paused countdown show **Closing soon · 5s**
+(counting down to 1s) in amber, without a second countdown or flashing.
 
 The header uses larger status text and icons. A 48px hamburger-menu target sits beside
 the signed-in name in the top-right corner. The menu shows the full name/email and

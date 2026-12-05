@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import {
+  ChevronsRightLeft,
   CircleCheck,
   CircleHelp,
   CircleX,
@@ -73,6 +75,16 @@ export function GateScreen({
   partialOpeningDurationMs?: number;
   recovery?: ReactNode;
 }) {
+  const [hint, setHint] = useState<{
+    message: string;
+    phase: typeof gate.animation.phase;
+  } | null>(null);
+  useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(null), gateTimings.controlHintMs);
+    return () => clearTimeout(timer);
+  }, [hint]);
+
   const { observation, refreshing, stale, action } = gate;
   const observedAt = observation?.telemetry?.observedAt;
   const temperature = observation?.telemetry?.temperature ?? undefined;
@@ -111,6 +123,22 @@ export function GateScreen({
   const tone =
     feedbackTone ?? (observation?.issue || stale ? 'warning' : undefined);
   const FeedbackIcon = tone ? feedbackIcons[tone] : undefined;
+  const visibleFeedback =
+    !feedback && hint?.phase === gate.animation.phase ? hint.message : feedback;
+
+  function explainDisabledOpening() {
+    // Request progress and outcomes take priority over a transient tap hint.
+    if (feedback || tone) return;
+    const message =
+      gate.animation.phase === 'opening'
+        ? 'Gate is opening.'
+        : gate.animation.phase === 'closing'
+          ? 'Gate is closing.'
+          : closeNext && gate.canStop
+            ? 'Use Close gate below.'
+            : 'Controls are currently unavailable.';
+    setHint({ message, phase: gate.animation.phase });
+  }
 
   return (
     <>
@@ -230,10 +258,10 @@ export function GateScreen({
           aria-atomic="true"
           id="interaction-status"
         >
-          {feedback && (
+          {visibleFeedback && (
             <span className="feedback-content">
               {FeedbackIcon && <FeedbackIcon size={16} aria-hidden="true" />}
-              <span>{feedback}</span>
+              <span>{visibleFeedback}</span>
             </span>
           )}
         </p>
@@ -247,6 +275,7 @@ export function GateScreen({
             aria-describedby="interaction-status"
             onClick={() => {
               if (canStartPartial) gate.simulate('pedestrian');
+              else explainDisabledOpening();
             }}
             title={
               (pedestrianSupported ?? canPedestrian) === false
@@ -272,7 +301,10 @@ export function GateScreen({
             aria-disabled={!gate.canSimulate}
             aria-busy={action === 'start'}
             aria-describedby="interaction-status"
-            onClick={() => gate.simulate('start')}
+            onClick={() => {
+              if (gate.canSimulate) gate.simulate('start');
+              else explainDisabledOpening();
+            }}
           >
             <span className="control-icon">
               <CarIcon />
@@ -288,13 +320,17 @@ export function GateScreen({
         </div>
 
         <button
-          className="stop-button"
+          className={`stop-button${closeNext ? ' close-button' : ''}`}
           aria-disabled={!gate.canStop}
           aria-busy={false}
           aria-describedby="interaction-status"
           onClick={() => gate.simulate('start', 'stop')}
         >
-          <Square size={16} fill="currentColor" aria-hidden="true" />
+          {closeNext ? (
+            <ChevronsRightLeft size={18} aria-hidden="true" />
+          ) : (
+            <Square size={16} fill="currentColor" aria-hidden="true" />
+          )}
           {closeNext ? 'Close gate' : 'STOP'}
         </button>
 

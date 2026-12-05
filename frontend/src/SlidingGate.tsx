@@ -1,12 +1,19 @@
 import { useId } from 'react';
 import type { CSSProperties } from 'react';
+import { isOpenCountdown } from './useGateAnimation';
 import type { GateFrame } from './useGateAnimation';
+import { gateTimings } from './gateTimings';
 
 export function SlidingGate({ frame }: { frame: GateFrame }) {
   const clipId = useId();
 
-  const caption =
-    frame.phase === 'opening'
+  const closingSoon =
+    isOpenCountdown(frame) &&
+    frame.seconds <= gateTimings.closingSoonMs / 1_000;
+
+  const caption = closingSoon
+    ? `Closing soon · ${frame.seconds}s`
+    : frame.phase === 'opening'
       ? `Opening · ${frame.seconds}s`
       : frame.phase === 'paused' && frame.seconds > 0
         ? `Paused · closes in ${frame.seconds}s`
@@ -20,7 +27,11 @@ export function SlidingGate({ frame }: { frame: GateFrame }) {
 
   return (
     <figure className="sliding-gate" aria-label="Gate illustration">
-      <figcaption aria-live="polite" aria-atomic="true">
+      <figcaption
+        className={closingSoon ? 'closing-soon' : undefined}
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {caption}
       </figcaption>
       <svg viewBox="12 0 336 76" fill="none" aria-hidden="true">

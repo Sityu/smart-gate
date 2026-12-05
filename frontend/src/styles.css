@@ -285,6 +285,9 @@ h1 {
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
+.sliding-gate figcaption.closing-soon {
+  color: #e4b66e;
+}
 .sliding-gate-leaf {
   fill: #202c40;
   stroke: #8db9ff;
@@ -538,6 +541,23 @@ h1 {
 }
 .stop-button[aria-disabled='true'] svg {
   color: #95616b;
+}
+.stop-button.close-button[aria-disabled='false'] {
+  background: #1a1d23;
+  border-color: #82acff;
+  color: #c3d7ff;
+  box-shadow: none;
+}
+.stop-button.close-button[aria-disabled='false']:hover {
+  background: #232a36;
+  border-color: #a7c7ff;
+}
+.stop-button.close-button[aria-disabled='true'] svg {
+  color: inherit;
+}
+.stop-button.close-button[aria-disabled='true'] {
+  color: #858d9b;
+  border-color: #30343d;
 }
 .connection-summary {
   display: flex;
