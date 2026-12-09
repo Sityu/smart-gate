@@ -112,7 +112,7 @@ export function OpeningTime({
       ? 'Just now'
       : `${amount} ${unit}${amount === 1 ? '' : 's'} ago`;
   const fullDate = date ? formatDate(date) : 'Opening history';
-  const history = loadHistory
+  const history: OpeningEntry[] = loadHistory
     ? (result?.entries ?? [])
     : (entries ??
       (date
@@ -176,9 +176,18 @@ export function OpeningTime({
           <ol>
             {history.slice(0, 10).map((entry) => (
               <li key={entry.id}>
-                <time dateTime={entry.at}>
-                  {formatDate(new Date(entry.at))}
-                </time>
+                <div className="history-opening">
+                  <time dateTime={entry.at}>
+                    {formatDate(new Date(entry.at))}
+                  </time>
+                  {entry.intent && (
+                    <span className="history-type">
+                      {entry.intent === 'pedestrian'
+                        ? 'Partial open'
+                        : 'Full open'}
+                    </span>
+                  )}
+                </div>
                 <span className="history-opener">
                   Opened by{' '}
                   {entry.by.name?.trim() || entry.by.email || 'Unknown'}

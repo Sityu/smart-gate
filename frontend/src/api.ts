@@ -17,7 +17,13 @@ export type ActiveGate = {
   };
 };
 export type LastOpener = { name: string | null; email: string };
-export type OpeningEntry = { id: string; at: string; by: LastOpener };
+export type OpeningEntry = {
+  id: string;
+  at: string;
+  by: LastOpener;
+  // Optional while older backend responses do not include the trigger type.
+  intent?: 'full_open' | 'pedestrian';
+};
 export type LiveStatus = GateTelemetry & {
   lastTriggeredAt: string | null;
   lastTriggeredBy?: LastOpener | null;
@@ -268,6 +274,9 @@ export async function readOpenings(
       (entry) =>
         record(entry) &&
         typeof entry.id === 'string' &&
+        (entry.intent === undefined ||
+          entry.intent === 'full_open' ||
+          entry.intent === 'pedestrian') &&
         validDate(entry.at) &&
         record(entry.by) &&
         typeof entry.by.email === 'string' &&

@@ -23,7 +23,7 @@ errors and denied gate permissions stay on the gate screen. The gate header has
 no sign-in button; sign-in is handled on `/auth`.
 
 The account name/email and temperature come from the backend. Device discovery selects the currently configured source; Shelly mode is read-only. **Last triggered**
-uses `lastTriggeredAt` (or an acknowledged full-opening command timestamp), with
+uses `lastTriggeredAt` (or the newest acknowledged local full/partial-opening timestamp), with
 **Unknown** when absent. It never substitutes demo identity, temperature or history.
 Each control requires `read` and `control` permission plus its advertised capability.
 The mock supports full opening, **On foot** partial opening and **STOP**; readers
@@ -55,8 +55,8 @@ queued or retried automatically. This UI state cannot detect motion started
 with a physical remote or from another phone.
 
 The gate animation is UI feedback, not measured motion. An ACK is displayed
-as **request acknowledged**, never as physically opened or stopped. Only an
-acknowledged full-opening request updates **Last triggered**; STOP does not.
+as **request acknowledged**, never as physically opened or stopped. An
+acknowledged full or partial opening updates **Last triggered**; STOP does not.
 
 Pending request metadata (user ID, key, original body and known command result)
 is kept in tab-scoped sessionStorage until a terminal result. It contains no
@@ -311,7 +311,7 @@ acceptance testing on the household's phones.
 The local demo stays usable independently of live integration.
 
 Tapping the history icon/time opens a scrollable list of the latest 10 acknowledged
-full-opening requests, newest first. Each row has a Hungarian date/time and the
+opening requests, newest first. Each row has a Hungarian date/time and the
 opener's saved name, falling back to email. Live mode fetches
 `GET /api/v1/gates/mock/openings` each time the popup opens; closing it aborts the
 request. Loading, empty, timeout and retry states stay inside the popup. History
@@ -344,3 +344,14 @@ Sign out remains disabled in the local demo, which has no session.
 The history shortcut highlights while pressed and stays subtly highlighted while
 its popup is open. A confirmed offline device shows a red dot with **Device offline**
 in the header; loading, stale and unknown states do not use that label.
+
+### Partial opening history integration (pending backend)
+
+Rows with an API `intent` show **Full open** (`full_open`) or **Partial open**
+(`pedestrian`). Older responses without the field keep their date and opener but
+show no guessed type. The local demo includes both types. The header uses the
+newest acknowledged local opening of either type, excluding closing requests.
+
+The current backend filters history and last-trigger status to full openings.
+The missing partial history rows require the changes described in
+[the backend history handoff](backend-opening-history-handoff.md).

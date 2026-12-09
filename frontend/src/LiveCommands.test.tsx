@@ -266,7 +266,10 @@ it('sends a single partial-opening request, shows its acknowledgement and keeps 
   expect(screen.getByRole('status')).toHaveTextContent(
     /partial opening request acknowledged/i,
   );
-  expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Unknown');
+  expect(screen.getByLabelText('Last triggered')).toHaveTextContent('Just now');
+  expect(
+    screen.getByLabelText('Last triggered').querySelector('summary'),
+  ).toHaveAttribute('title', expect.stringContaining('Opened by Owner'));
   await advance(3_750);
   expect(
     Number(
@@ -1132,4 +1135,21 @@ it('closes the paused gate with the bottom Close gate control and sends one deli
   expect(car()).toHaveAttribute('aria-disabled', 'false');
   await advance(44_000);
   expect(posted).toHaveLength(3);
+});
+
+it('keeps the newest local opening in the header across full, partial and STOP requests', async () => {
+  render(<App mode="live" />);
+  await advance();
+  fireEvent.click(car());
+  await advance();
+  await advance(100_000);
+  fireEvent.click(screen.getByRole('button', { name: 'Partial opening' }));
+  await advance();
+  await advance(1_000);
+  const latest = screen.getByLabelText('Last triggered').querySelector('time');
+  expect(latest).toHaveAttribute('datetime', '2026-12-03T14:01:41.000Z');
+  fireEvent.click(stop());
+  await advance();
+  await advance(1_000);
+  expect(latest).toHaveAttribute('datetime', '2026-12-03T14:01:41.000Z');
 });

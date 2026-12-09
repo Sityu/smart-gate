@@ -2,11 +2,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
+import type { OpeningEntry } from './api';
 
 const demoLastOpenedAt = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
 
-const demoOpenings = Array.from({ length: 10 }, (_, index) => ({
+const demoOpenings: OpeningEntry[] = Array.from({ length: 10 }, (_, index) => ({
   id: `demo-${index}`,
+  intent: index % 3 === 0 ? 'pedestrian' : 'full_open',
   at: new Date(
     Date.parse(demoLastOpenedAt) - index * 3 * 60 * 60_000,
   ).toISOString(),

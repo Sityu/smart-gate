@@ -8,6 +8,7 @@ import {
 import { expect, it, vi } from 'vitest';
 import { OpeningTime } from './OpeningTime';
 import { ApiError, readOpenings } from './api';
+import type { OpeningEntry } from './api';
 
 const entries = Array.from({ length: 10 }, (_, index) => ({
   id: String(index),
@@ -96,3 +97,49 @@ it('reads history with session credentials and rejects malformed entries', async
     fetcher.mockRestore();
   }
 });
+
+it('shows full and partial opening types without inventing a type for older history', async () => {
+  const history: OpeningEntry[] = [
+    { ...entries[0], intent: 'pedestrian' },
+    { ...entries[1], intent: 'full_open' },
+    entries[2],
+  ];
+  const fetcher = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json({ openings: history }));
+  try {
+    render(<OpeningTime loadHistory={readOpenings} />);
+    await toggle(true);
+    await waitFor(() =>
+      expect(screen.getAllByRole('listitem')).toHaveLength(3),
+    );
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Partial open');
+    expect(rows[0]).toHaveTextContent('Éva');
+    expect(rows[1]).toHaveTextContent('Full open');
+    expect(rows[1]).toHaveTextContent('alex@example.com');
+    expect(rows[2]).not.toHaveTextContent(/Partial open|Full open/);
+  } finally {
+    fetcher.mockRestore();
+  }
+});
+
+it.each(['stop', 'invalid', null])(
+  'rejects invalid opening type %s',
+  async (intent) => {
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        Response.json({ openings: [{ ...entries[0], intent }] }),
+      );
+    try {
+      await expect(
+        readOpenings(new AbortController().signal),
+      ).rejects.toMatchObject({
+        code: 'INVALID_RESPONSE',
+      });
+    } finally {
+      fetcher.mockRestore();
+    }
+  },
+);

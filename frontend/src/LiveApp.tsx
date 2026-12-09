@@ -231,11 +231,18 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
         : 'Control access unavailable. Reload to check permissions.';
     feedbackTone = 'error';
   }
-  const acknowledgedAt =
-    fullOpening.entry?.command?.intent === 'full_open' &&
-    fullOpening.entry.command.state === 'acknowledged'
-      ? fullOpening.entry.command.acknowledgedAt
-      : undefined;
+  let acknowledgedAt: string | undefined;
+  for (const entry of [fullOpening.entry, partialOpening.entry]) {
+    const at = entry?.command?.acknowledgedAt;
+    if (
+      !entry?.closing &&
+      entry?.phase === 'complete' &&
+      entry.command?.state === 'acknowledged' &&
+      at &&
+      (!acknowledgedAt || Date.parse(at) > Date.parse(acknowledgedAt))
+    )
+      acknowledgedAt = at;
+  }
   const localOpeningIsLatest =
     acknowledgedAt &&
     (!live.lastTriggeredAt ||
