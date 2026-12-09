@@ -25,6 +25,12 @@ export function isOpenCountdown(frame: GateFrame) {
   );
 }
 
+function closingDuration(cycle: Cycle) {
+  return cycle.action === 'pedestrian'
+    ? (cycle.target / partialOpeningFraction) * gateTimings.partialClosingMs
+    : cycle.target * gateTimings.fullClosingMs;
+}
+
 function frameAt(cycle: Cycle, now: number): GateFrame {
   const elapsed = Math.max(0, now - cycle.startedAt);
   if (elapsed < cycle.duration)
@@ -40,11 +46,10 @@ function frameAt(cycle: Cycle, now: number): GateFrame {
       phase: cycle.paused ? 'paused' : 'holding',
       seconds: Math.ceil((cycle.closingAt - now) / 1_000),
     };
-  const closingDuration = cycle.target * gateTimings.fullClosingMs;
+  const duration = closingDuration(cycle);
   // Match the timer's absolute boundary; fractional travel can round when added to a timestamp.
-  if (!closingDuration || now >= cycle.closingAt + closingDuration)
-    return closed;
-  const closing = (now - cycle.closingAt) / closingDuration;
+  if (!duration || now >= cycle.closingAt + duration) return closed;
+  const closing = (now - cycle.closingAt) / duration;
   return {
     position: cycle.target * Math.max(0, 1 - closing),
     phase: 'closing',
@@ -79,7 +84,7 @@ export function useGateAnimation({
       const nextBoundary = [
         cycle.startedAt + cycle.duration,
         cycle.closingAt,
-        cycle.closingAt + cycle.target * gateTimings.fullClosingMs,
+        cycle.closingAt + closingDuration(cycle),
       ].find((boundary) => boundary > currentTime);
       if (nextBoundary !== undefined)
         timer = setTimeout(
@@ -173,9 +178,7 @@ export function useGateAnimation({
     canStop,
     action: frame.phase === 'opening' && cycle ? cycle.action : null,
     completed: !!cycle && frame.phase === 'closed',
-    endsAt: cycle
-      ? cycle.closingAt + cycle.target * gateTimings.fullClosingMs
-      : 0,
+    endsAt: cycle ? cycle.closingAt + closingDuration(cycle) : 0,
     start,
     stop,
     pressStop,

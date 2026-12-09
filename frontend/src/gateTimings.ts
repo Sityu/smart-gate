@@ -2,6 +2,7 @@ export const gateTimings = {
   fullOpeningMs: 28_000,
   fullClosingMs: 28_000,
   partialOpeningMs: 9_000,
+  partialClosingMs: 9_000,
   mockPartialOpeningMs: 8_000,
   demoPartialOpeningMs: 3_300,
   autoCloseDelayMs: 44_000,
@@ -10,5 +11,5 @@ export const gateTimings = {
   controlHintMs: 3_000,
 } as const;
 
-// Closing duration scales with position: fullClosingMs × this fraction after a partial opening.
+// Partial opening's visual fraction of the full gate travel.
 export const partialOpeningFraction = 0.22;

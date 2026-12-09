@@ -612,13 +612,13 @@ it.each([
     controls.forEach((control) =>
       expect(control).toHaveAttribute('aria-disabled', 'true'),
     );
-    await advance(target * 14_000);
+    await advance(target === 1 ? 14_000 : 4_500);
     expect(
       Number(
         screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
       ),
     ).toBeCloseTo(target / 2);
-    await advance(target * 14_000);
+    await advance(target === 1 ? 14_000 : 4_500);
     expect(car()).toHaveAttribute('aria-disabled', 'false');
     await advance(44_000);
     expect(posted).toHaveLength(2);
