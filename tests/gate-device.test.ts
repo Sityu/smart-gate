@@ -68,14 +68,26 @@ it.each(['full_open', 'stop'] as const)(
     const done = device.execute(intent);
     expect(frames).toHaveLength(1);
     expect(frames[0]).toMatchObject({
-      method: 'Switch.Set',
-      params: { id: 0, on: true, toggle_after: 0.5 },
+      method: intent === 'stop' ? 'Script.GateStop' : 'Switch.Set',
+      params:
+        intent === 'stop' ? { id: 1 } : { id: 0, on: true, toggle_after: 0.5 },
     });
     const reply = {
       id: frames[0].id,
       dst: frames[0].src,
       src: 'physical-shelly',
-      result: { was_on: false },
+      result:
+        intent === 'stop'
+          ? {
+              code: 202,
+              body: JSON.stringify({
+                accepted: true,
+                mode: 'stop',
+                pulse_sec: 0.5,
+                cancelled: true,
+              }),
+            }
+          : { was_on: false },
     };
     device.receive(JSON.stringify({ ...reply, src: 'shelly1g3-mock' }));
     await expect(device.execute('stop')).rejects.toThrow('RPC_BUSY');
@@ -92,7 +104,7 @@ it.each([
       body: JSON.stringify({
         accepted: true,
         mode: 'pedestrian',
-        delay_ms: 9500,
+        delay_ms: 9000,
       }),
     },
     null,
@@ -174,5 +186,54 @@ it.each(['full_open', 'stop'] as const)(
         }),
       );
     await done;
+  },
+);
+
+it.each([
+  { error: { code: -32601, message: 'No handler' } },
+  {
+    result: {
+      code: 202,
+      body: JSON.stringify({
+        accepted: true,
+        mode: 'pedestrian',
+        delay_ms: 9000,
+      }),
+    },
+  },
+  {
+    result: {
+      code: 202,
+      body: JSON.stringify({
+        accepted: true,
+        mode: 'stop',
+        pulse_sec: 0.5,
+        cancelled: false,
+      }),
+    },
+  },
+])(
+  'never falls back to a raw pulse when STOP cannot confirm cancellation %#',
+  async (reply) => {
+    const frames: Array<{ id: string; src: string; method: string }> = [];
+    const device = new ShellyGateDevice(
+      (raw) => frames.push(JSON.parse(raw)),
+      'physical',
+      'shelly',
+      true,
+    );
+    const rejected = expect(device.execute('stop')).rejects.toThrow(
+      'INVALID_ACKNOWLEDGEMENT',
+    );
+    device.receive(
+      JSON.stringify({
+        id: frames[0].id,
+        dst: frames[0].src,
+        src: 'physical',
+        ...reply,
+      }),
+    );
+    await rejected;
+    expect(frames.map((f) => f.method)).toEqual(['Script.GateStop']);
   },
 );

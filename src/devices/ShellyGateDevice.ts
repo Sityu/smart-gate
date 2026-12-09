@@ -27,10 +27,9 @@ export class ShellyGateDevice implements GateDevice {
     const status = await this.rpc.request('Switch.GetStatus');
     if (status.id !== 0 || typeof status.output !== 'boolean')
       throw new Error('INVALID_DEVICE_STATUS');
-    // A native pulse needs a rising edge. Only the simulator can also use an
-    // active-relay STOP to cancel its own pending pedestrian sequence.
-    if (status.output && (this.mode === 'shelly' || intent !== 'stop'))
-      throw new Error('RELAY_ACTIVE');
+    // STOP must reach the device arbiter even during its scheduled second pulse.
+    // The script checks the relay and shares an already-issued final pulse.
+    if (status.output && intent !== 'stop') throw new Error('RELAY_ACTIVE');
   }
   execute(intent: CommandIntent): Promise<void> {
     if (!this.controlEnabled)

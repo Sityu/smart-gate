@@ -1,5 +1,71 @@
 # Physical Shelly acceptance record
 
+## STOP cancellation update — 2026-12-09, physical acceptance pending
+
+**The owner reports updating the Shelly script on 2026-12-09.** Bridge 2 readiness
+and the installed code have not yet been independently verified. The matching
+backend is not deployed; avoid app controls until the coordinated rollout is
+complete. Physical acceptance remains pending an explicitly arranged gate test.
+Earlier installed-script records below are historical.
+
+The proposed script 1 consists of [smart-gate.js](smart-gate.js) followed by
+[pedestrian-rpc-bridge.js](pedestrian-rpc-bridge.js). Replace the old script and
+old bridge together; do not append the new core or bridge to an already registered
+copy. The reviewed export in `tests/fixtures/installed-pedestrian.txt` is unchanged.
+Read-only `Script.GatePedestrianStatus {id:1}` identifies the replacement as
+`bridge:2`, with the existing delay, pulse duration and busy fields.
+
+- STOP uses `Script.GateStop {id:1}`. It cancels the device timer and replaces the
+  sequence identity before any asynchronous work. Callbacks for the old sequence
+  cannot issue pulses or unlock a new sequence.
+- If the second pulse has not been dispatched, STOP checks the relay and sends
+  one `Switch.Set {id:0,on:true,toggle_after:0.5}`. The cancelled timer cannot fire.
+- If the scheduled second pulse has already been dispatched, STOP shares its
+  acknowledgement rather than sending another pulse. This also applies during
+  the 600 ms release guard after its callback (500 ms pulse plus 100 ms margin).
+  The already-issued pulse cannot be recalled. This is one shared final pulse,
+  not a claim that the gate's physical position or motion is known.
+- Busy remains set until that release guard ends. New partial opening is then
+  allowed; it still checks that the relay is off. Uninterrupted partial opening
+  uses a device-local 9,000 ms delay after the first pulse acknowledgement,
+  reduced by 500 ms from the exported script at the owner's request.
+  Actual relay timing includes firmware/RPC callback latency.
+- If STOP arrives while the first pulse acknowledgement is still pending, the
+  script cancels its follow-up but rejects an extra pulse as `RELAY_NOT_OFF`.
+  It does not pretend an additional STOP pulse occurred. Backend command
+  serialization normally excludes this direct-device race.
+- A failed or missing final-pulse acknowledgement remains uncertain. There is no
+  retry, raw-relay fallback or automatic script restart. A missing callback keeps
+  the sequence busy rather than permitting overlapping pulses.
+- Backend duplicate protection is unchanged: the durable actor/idempotency-key
+  journal returns the original outcome, including after a new partial sequence
+  or backend restart, without invoking the script again. Overlapping script STOP
+  calls share the in-flight pulse. Direct HTTP/RPC calls with no backend key are
+  not durably deduplicated after the release guard or script restart.
+
+The browser STOP route, intent, permissions, idempotency key and command-result
+schema remain unchanged. The UI timing estimate should be aligned to 9 seconds when this replacement
+is installed; see the frontend timing handoff. No command API change is required. An ACK still
+means device acceptance, not proof the physical gate stopped. Full-opening RPC
+continues to use the built-in single pulse and does not cancel a pedestrian timer;
+use STOP for cancellation. Local remotes/raw RPC are outside script arbitration.
+
+Simulation covers both orders at the timer boundary, queued timer and status
+callbacks, an issued pulse with delayed callback, uncertain results, duplicate
+requests, cooldown and a new partial sequence after cancellation. It runs the
+replacement script and bridge in a JavaScript VM with a simulated relay and
+clock; it is not firmware or physical-safety certification.
+
+Before a future coordinated rollout: export a backup; arrange a stationary,
+visible gate with no pending sequence; install the complete replacement in script
+1; verify startup configuration and bridge 2 readiness without motion; deploy the
+matching backend; then explicitly test normal partial, waiting-period STOP,
+boundary behavior and recovery under supervision. Do not deploy the backend first:
+the old bridge lacks `GateStop`, and STOP would return an uncertain failure.
+
+References: [Shelly Timer API](https://shelly-api-docs.shelly.cloud/gen2/Scripts/APIs/Timer/)
+and [custom RPC handlers](https://shelly-api-docs.shelly.cloud/gen2/Scripts/APIs/RPCHandlers/).
+
 ## Verified export: 2026-12-04
 
 - Device: `shelly1g3-d885ac029654`, Shelly 1 Gen3, `S3SW-001X16EU`.

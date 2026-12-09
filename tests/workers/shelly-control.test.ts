@@ -41,8 +41,9 @@ it.each(['full_open', 'stop'] as const)(
     });
     expect(peer.pulses).toHaveLength(1);
     expect(peer.pulses[0]).toMatchObject({
-      method: 'Switch.Set',
-      params: { id: 0, on: true, toggle_after: 0.5 },
+      method: intent === 'stop' ? 'Script.GateStop' : 'Switch.Set',
+      params:
+        intent === 'stop' ? { id: 1 } : { id: 0, on: true, toggle_after: 0.5 },
     });
     await evictDurableObject(env.GATE_CONNECTION.getByName('shelly'));
     expect(
@@ -112,9 +113,14 @@ it.each(['trigger', 'stop'])(
       action === 'stop' ? input() : { ...input(), intent: 'full_open' };
     const response = await call(`/api/v1/gates/main/${action}`, session, body);
     expect(await response.json()).toMatchObject({
-      command: { state: 'rejected', reason: 'RELAY_ACTIVE' },
+      command:
+        action === 'stop'
+          ? { state: 'failed', reason: 'DEVICE_REJECTED' }
+          : { state: 'rejected', reason: 'RELAY_ACTIVE' },
     });
-    expect(peer.pulses).toEqual([]);
+    expect(peer.pulses).toHaveLength(action === 'stop' ? 1 : 0);
+    if (action === 'stop')
+      expect(peer.pulses[0].method).toBe('Script.GateStop');
   },
 );
 
@@ -343,4 +349,27 @@ it('includes partial openings in Shelly history and last-trigger status without 
       ],
     });
   }
+});
+
+it('does not re-dispatch a duplicate STOP after a new partial opening or restart', async () => {
+  const { session, peer } = await connected();
+  const key = crypto.randomUUID();
+  const body = input();
+  const path = '/api/v1/gates/main/stop';
+  expect(
+    await (await call(path, session, body, false, key)).json(),
+  ).toMatchObject({ command: { state: 'acknowledged' } });
+  expect(
+    await (
+      await call('/api/v1/gates/main/pedestrian', session, input())
+    ).json(),
+  ).toMatchObject({ command: { state: 'acknowledged' } });
+  await evictDurableObject(env.GATE_CONNECTION.getByName('shelly'));
+  expect(
+    await (await call(path, session, body, false, key)).json(),
+  ).toMatchObject({ duplicate: true, command: { state: 'acknowledged' } });
+  expect(peer.pulses.map((p) => p.method)).toEqual([
+    'Script.GateStop',
+    'Script.GatePedestrian',
+  ]);
 });

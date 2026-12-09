@@ -40,9 +40,12 @@ export class GateCommandRpc {
                 ? this.mode === 'mock'
                   ? 'Mock.Pedestrian'
                   : 'Script.GatePedestrian'
-                : 'Switch.Set',
+                : intent === 'stop' && this.mode === 'shelly'
+                  ? 'Script.GateStop'
+                  : 'Switch.Set',
             params:
-              intent === 'pedestrian'
+              intent === 'pedestrian' ||
+              (intent === 'stop' && this.mode === 'shelly')
                 ? this.mode === 'mock'
                   ? {}
                   : {
@@ -72,7 +75,7 @@ export class GateCommandRpc {
       frame.dst !== this.source
     )
       return;
-    if (this.mode === 'shelly' && this.pending.intent === 'pedestrian') {
+    if (this.mode === 'shelly' && this.pending.intent !== 'full_open') {
       // A script RPC error may follow execution: never call it a definite
       // rejection or retry the invocation. Only the script's known pre-pulse errors
       // establish non-acceptance.
@@ -96,8 +99,11 @@ export class GateCommandRpc {
         isRecord(body) &&
         code === 202 &&
         body.accepted === true &&
-        body.mode === 'pedestrian' &&
-        body.delay_ms === 9500
+        (this.pending.intent === 'pedestrian'
+          ? body.mode === 'pedestrian' && body.delay_ms === 9000
+          : body.mode === 'stop' &&
+            body.pulse_sec === 0.5 &&
+            body.cancelled === true)
       )
         this.finish();
       else if (

@@ -95,7 +95,10 @@ export async function device(
       else relayReply(request);
       return;
     }
-    if (request.method === 'Script.GatePedestrian') {
+    if (
+      request.method === 'Script.GatePedestrian' ||
+      request.method === 'Script.GateStop'
+    ) {
       pulses.push(request);
       if (mode === 'silent') return;
       if (mode === 'disconnect') {
@@ -107,20 +110,39 @@ export async function device(
           id: request.id,
           src: identity,
           dst: request.src,
-          ...(mode === 'error'
+          ...(mode === 'error' && request.method === 'Script.GatePedestrian'
             ? { error: { code: -104, message: 'request timeout' } }
             : {
                 result: {
-                  code: mode === 'busy' ? 409 : 202,
+                  code:
+                    mode === 'busy' || mode === 'relay-active'
+                      ? 409
+                      : mode === 'error'
+                        ? 503
+                        : 202,
                   body:
-                    mode === 'busy'
-                      ? JSON.stringify({ error: 'SCRIPT_BUSY' })
+                    mode === 'busy' ||
+                    mode === 'relay-active' ||
+                    mode === 'error'
+                      ? JSON.stringify({
+                          error:
+                            mode === 'busy'
+                              ? 'SCRIPT_BUSY'
+                              : mode === 'error'
+                                ? 'STATUS_UNAVAILABLE'
+                                : 'RELAY_NOT_OFF',
+                        })
                       : mode === 'malformed'
                         ? 'invalid'
                         : JSON.stringify({
                             accepted: true,
-                            mode: 'pedestrian',
-                            delay_ms: 9500,
+                            mode:
+                              request.method === 'Script.GateStop'
+                                ? 'stop'
+                                : 'pedestrian',
+                            delay_ms: 9000,
+                            pulse_sec: 0.5,
+                            cancelled: true,
                           }),
                 },
               }),
