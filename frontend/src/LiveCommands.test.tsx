@@ -184,6 +184,41 @@ it.each(['Full opening', 'Partial opening'])(
   },
 );
 
+it.each(['Full opening', 'Partial opening'])(
+  'locks every control until a manually closed %s finishes, even after acknowledgement',
+  async (name) => {
+    render(<App mode="live" />);
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name }));
+    await advance();
+    await advance(5_000);
+    fireEvent.click(stop());
+    await advance();
+    await advance(1_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Close gate' }));
+    await advance();
+    await advance(1_000);
+    const controls = [
+      car(),
+      screen.getByRole('button', { name: 'Partial opening' }),
+      stop(),
+    ];
+    for (const control of controls) {
+      expect(control).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(control);
+    }
+    await advance();
+    expect(posted).toHaveLength(3);
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      /^Closing$/,
+    );
+    await advance(28_000);
+    expect(car()).toHaveAttribute('aria-disabled', 'false');
+    expect(controls[1]).toHaveAttribute('aria-disabled', 'false');
+    expect(stop()).toHaveAttribute('aria-disabled', 'true');
+  },
+);
+
 it.each([401, 403])(
   'disables commands after an authorization failure (%s)',
   async (status) => {

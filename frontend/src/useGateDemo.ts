@@ -129,7 +129,7 @@ export function useGateDemo(scenario: Scenario) {
           ? ('completed' as const)
           : null,
     canSimulate,
-    canStop: deviceReady && (animation.active || animation.canClose),
+    canStop: deviceReady && animation.canStop,
     simulate,
   };
 }

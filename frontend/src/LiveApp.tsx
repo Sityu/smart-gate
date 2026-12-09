@@ -183,7 +183,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
   const canStop =
     deviceReady &&
     !!live.activeGate?.capabilities.stop &&
-    (animation.active || animation.canClose) &&
+    animation.canStop &&
     (!animation.canClose ||
       (!fullOpening.unresolved && !partialOpening.unresolved)) &&
     !openingFailed &&

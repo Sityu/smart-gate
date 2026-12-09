@@ -49,7 +49,10 @@ during the open or paused countdown. It requires fresh online status, control
 permission and the STOP capability. Closing also waits for pending opening and
 STOP requests to finish. While opening or closing, STOP pauses the illustration
 and starts a fresh 44-second countdown; **Close gate** closes immediately from
-that position. A rejected STOP or closing request restores the previous timeline so
+that position. Once **Close gate** is pressed, all three controls stay disabled
+until the closing illustration finishes, including after request acknowledgement.
+STOP remains available during automatic countdown-triggered closing.
+A rejected STOP or closing request restores the previous timeline so
 it can be tried again explicitly. Backend busy/relay-active rejections are never
 queued or retried automatically. This UI state cannot detect motion started
 with a physical remote or from another phone.

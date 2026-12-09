@@ -303,7 +303,11 @@ describe('gate controls', () => {
       expectUnavailable();
       expect(screen.getByRole('button', { name: 'STOP' })).toHaveAttribute(
         'aria-disabled',
-        'false',
+        'true',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'STOP' }));
+      expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+        /^Closing$/,
       );
       await advance(closingHalf);
       expect(

@@ -10,6 +10,7 @@ type Cycle = {
   from: number;
   target: number;
   paused?: boolean;
+  closeRequested?: boolean;
 };
 export type GateFrame = {
   position: number;
@@ -61,6 +62,10 @@ export function useGateAnimation({
     pausedAt !== null ? { ...progress, phase: 'paused', seconds: 0 } : progress;
   const active = frame.phase !== 'closed' && frame.phase !== 'paused';
   const canClose = isOpenCountdown(frame);
+  // After Close gate, another shared pulse reopens the device instead of pausing it.
+  const canStop =
+    (active || canClose) &&
+    !(cycle?.closeRequested && frame.phase === 'closing');
 
   useEffect(() => {
     if (!cycle || pausedAt !== null) return;
@@ -117,17 +122,26 @@ export function useGateAnimation({
   );
   const stop = useCallback(() => setPausedAt(Date.now()), []);
   function pressStop() {
-    if (!cycle || pausedAt !== null || (!active && !canClose)) return false;
+    if (!cycle || pausedAt !== null || !canStop) return false;
     const pressedAt = Date.now();
     const current = frameAt(cycle, pressedAt);
     // Do not turn a stale Close gate tap into STOP (or a stale STOP into closing).
-    if (current.phase === 'closed' || isOpenCountdown(current) !== canClose) {
+    if (
+      current.phase === 'closed' ||
+      (cycle.closeRequested && current.phase === 'closing') ||
+      isOpenCountdown(current) !== canClose
+    ) {
       setNow(pressedAt);
       return false;
     }
     beforeStop.current = cycle;
     if (isOpenCountdown(current)) {
-      setCycle({ ...cycle, paused: false, closingAt: pressedAt });
+      setCycle({
+        ...cycle,
+        paused: false,
+        closingAt: pressedAt,
+        closeRequested: true,
+      });
       setNow(pressedAt);
     } else {
       setCycle({
@@ -154,6 +168,7 @@ export function useGateAnimation({
     frame,
     active,
     canClose,
+    canStop,
     action: frame.phase === 'opening' && cycle ? cycle.action : null,
     completed: !!cycle && frame.phase === 'closed',
     endsAt: cycle
