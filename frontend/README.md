@@ -358,3 +358,20 @@ newest acknowledged local opening of either type, excluding closing requests.
 The current backend filters history and last-trigger status to full openings.
 The missing partial history rows require the changes described in
 [the backend history handoff](backend-opening-history-handoff.md).
+
+### Device details popup
+
+Clicking either the temperature or Wi-Fi icon opens the same compact header popup,
+styled like opening history. It shows the fields currently supplied by the status
+API: connection and service state, RSSI in dBm, temperature, firmware, relay state,
+gate-position availability, device identifier, data source, observation timestamp,
+and last-opening time/opener. The backend currently reports position as unknown;
+the panel does not infer a physical position from the illustration.
+
+Readings update through the existing status refresh, without an extra request on
+each click. Offline or stale data is marked as last-known, and absent values stay
+unavailable. The popup closes outside, on Escape, or with its close button; keyboard
+dismissal returns focus to the originating icon. Existing details permission hides
+both triggers and removes an open panel when revoked. Network name/IP, uptime,
+voltage and other raw Shelly fields are not supplied by the current API; adding
+those belongs in the backend chat.

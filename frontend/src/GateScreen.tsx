@@ -7,7 +7,6 @@ import {
   History,
   LoaderCircle,
   Square,
-  Thermometer,
 } from 'lucide-react';
 import { CarIcon } from './CarIcon';
 import { FootprintsIcon } from './FootprintsIcon';
@@ -15,7 +14,7 @@ import { SlidingGate } from './SlidingGate';
 import { isOpenCountdown } from './useGateAnimation';
 import { OpeningTime } from './OpeningTime';
 import { AccountMenu } from './AccountMenu';
-import { WifiSignal } from './WifiSignal';
+import { DeviceDetails } from './DeviceDetails';
 import type { OpeningEntry } from './api';
 import { gateTimings } from './gateTimings';
 import type { useGateDemo } from './useGateDemo';
@@ -87,7 +86,6 @@ export function GateScreen({
 
   const { observation, refreshing, stale, action } = gate;
   const observedAt = observation?.telemetry?.observedAt;
-  const temperature = observation?.telemetry?.temperature ?? undefined;
   const openedAt = lastOpenedAt ? new Date(lastOpenedAt) : undefined;
   const userLabel = user?.name?.trim() || user?.email?.trim();
   let connectionState = 'unknown';
@@ -181,33 +179,21 @@ export function GateScreen({
           </span>
           {showDetails && (
             <>
-              <div className="temperature-and-wifi">
-                <div
-                  className="temperature-summary"
-                  aria-label="Device temperature"
-                  title="Device temperature"
-                >
-                  <Thermometer size={18} aria-hidden="true" />
-                  <span>
-                    {temperature === undefined
-                      ? 'Unavailable'
-                      : `${temperature.toFixed(1)} °C`}
-                  </span>
-                  {temperature !== undefined &&
-                    (stale || observation?.issue) && (
-                      <span className="detail-note">Last known</span>
-                    )}
-                </div>
-                <WifiSignal
-                  rssi={observation?.telemetry?.wifiRssi}
-                  current={
-                    !refreshing &&
-                    !stale &&
-                    !observation?.issue &&
-                    observation?.device === 'online'
-                  }
-                />
-              </div>
+              <DeviceDetails
+                observation={observation}
+                current={
+                  !refreshing &&
+                  !stale &&
+                  !observation?.issue &&
+                  observation?.device === 'online'
+                }
+                deviceStatus={deviceStatus}
+                serviceStatus={serviceStatus}
+                lastOpenedAt={lastOpenedAt}
+                openedBy={
+                  lastOpenedBy?.name?.trim() || lastOpenedBy?.email?.trim()
+                }
+              />
               <dl className="last-opened" aria-label={historyLabel}>
                 <dt title={historyLabel}>
                   <History size={18} aria-hidden="true" />

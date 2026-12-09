@@ -599,6 +599,96 @@ h1 {
   align-items: flex-start;
   gap: 6px;
 }
+.device-details-toggle {
+  padding: 10px 0;
+  margin: -10px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.device-details-toggle:hover,
+.device-details-toggle[aria-expanded='true'] {
+  background: #ffffff08;
+}
+.wifi-details-toggle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 44px;
+}
+.device-details-toggle:focus-visible,
+.device-details-close:focus-visible {
+  outline: 2px solid #89b0ff;
+  outline-offset: 2px;
+}
+.device-details-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 4;
+  width: min(320px, calc(100vw - 40px));
+  max-height: min(500px, calc(100svh - 120px));
+  padding: 8px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #495363;
+  border-radius: 8px;
+  background: #24272f;
+  box-shadow: 0 4px 16px #0006;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: normal;
+}
+.device-details-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.device-details-heading h2 {
+  margin: 4px 0 8px;
+  font-size: 0.875rem;
+}
+.device-details-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #bcc3ce;
+  cursor: pointer;
+}
+.device-details-close:hover {
+  background: #ffffff08;
+}
+.device-details-note {
+  margin: 0 0 8px;
+  color: #9da5b5;
+  font-size: 0.75rem;
+}
+.device-details-panel dl {
+  margin: 0;
+}
+.device-details-panel dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid #ffffff12;
+}
+.device-details-panel dt {
+  color: #9da5b5;
+}
+.device-details-panel dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: #d7dce5;
+}
 .wifi-signal {
   display: inline-grid;
   align-items: center;

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
@@ -490,7 +490,7 @@ describe('gate controls', () => {
     expect(
       screen.queryByRole('link', { name: 'Sign in with passkey' }),
     ).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button')).toHaveLength(3);
+    expect(screen.getAllByRole('button')).toHaveLength(5);
   });
 
   it.each([
@@ -515,7 +515,7 @@ describe('gate controls', () => {
 
   it('offers two opening demos and STOP after status loads', async () => {
     render(<App />);
-    expect(screen.getAllByRole('button')).toHaveLength(3);
+    expect(screen.getAllByRole('button')).toHaveLength(5);
     expect(screen.getByRole('status')).toHaveTextContent(/checking/i);
     expectUnavailable();
     await advance();
@@ -741,4 +741,87 @@ it('labels a confirmed offline device in the header without labelling unknown st
   expect(
     screen.queryByText('Device offline', { exact: true }),
   ).not.toBeInTheDocument();
+});
+
+it('opens device status from Wi-Fi and shows every available telemetry field', async () => {
+  render(
+    <App lastOpenedAt="2026-12-03T13:55:00Z" lastOpenedBy={{ name: 'Alex' }} />,
+  );
+  await advance();
+  const trigger = screen.getByRole('button', { name: 'Device status' });
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(trigger);
+  const panel = screen.getByRole('dialog', { name: 'Device status' });
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(panel).toHaveFocus();
+  for (const value of [
+    'Device online',
+    'Available',
+    '-67 dBm',
+    '24.2 °C',
+    '2.2.0',
+    'Inactive',
+    'Not reported',
+    'mock',
+    'Preview',
+    'Alex',
+  ])
+    expect(within(panel).getByText(value, { exact: true })).toBeVisible();
+  expect(panel).toHaveTextContent('2026. 12. 03.');
+  expect(panel).toHaveTextContent('Latest reading');
+  fireEvent.pointerDown(within(panel).getByText('-67 dBm'));
+  expect(panel).toBeInTheDocument();
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: 'Close device status' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  fireEvent.click(trigger);
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Full opening' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it.each(['offline', 'stale'])(
+  'marks %s device details as last-known readings',
+  async (scenario) => {
+    setScenario(scenario);
+    render(<App />);
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name: 'Device status' }));
+    const panel = screen.getByRole('dialog', { name: 'Device status' });
+    expect(panel).toHaveTextContent('Last-known readings');
+    expect(panel).toHaveTextContent('-67 dBm');
+    expect(panel).toHaveTextContent(
+      scenario === 'offline' ? 'Device offline' : 'Device status stale',
+    );
+  },
+);
+
+it('shows unavailable device fields without inventing readings', async () => {
+  setScenario('failure');
+  render(<App />);
+  await advance();
+  fireEvent.click(screen.getByRole('button', { name: 'Device status' }));
+  const panel = screen.getByRole('dialog', { name: 'Device status' });
+  expect(panel).toHaveTextContent('No device reading available.');
+  expect(panel).toHaveTextContent('Status unknown');
+  expect(panel).not.toHaveTextContent('dBm');
+  expect(panel).not.toHaveTextContent('°C');
+});
+
+it('opens the same device panel from temperature and returns focus on dismissal', async () => {
+  render(<App />);
+  await advance();
+  const temperature = screen.getByRole('button', {
+    name: 'Device status from temperature',
+  });
+  fireEvent.click(temperature);
+  const panel = screen.getByRole('dialog', { name: 'Device status' });
+  expect(panel).toHaveTextContent('24.2 °C');
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(temperature).toHaveFocus();
+  expect(temperature).toHaveAttribute('aria-expanded', 'false');
 });

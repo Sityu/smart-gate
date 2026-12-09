@@ -63,6 +63,15 @@ function renderLive() {
 }
 
 function expectDetailsHidden() {
+  expect(
+    screen.queryByRole('button', { name: 'Device status from temperature' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Device status' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('dialog', { name: 'Device status' }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Device temperature')).not.toBeInTheDocument();
   expect(screen.queryByRole('img', { name: /Wi-Fi/ })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Last triggered')).not.toBeInTheDocument();
@@ -428,9 +437,9 @@ it.each([
     const label = `Wi-Fi signal: ${strength} (${rssi} dBm)`;
     const wifi = screen.getByRole('img', { name: label });
     expect(wifi).toHaveAttribute('title', label);
-    expect(screen.getByLabelText('Device temperature').nextElementSibling).toBe(
-      wifi,
-    );
+    expect(
+      screen.getByLabelText('Device temperature').nextElementSibling,
+    ).toContainElement(wifi);
     expect(wifi.closest('header')).not.toBeNull();
   },
 );
@@ -964,4 +973,33 @@ it('keeps sign out in a dismissible account menu', async () => {
   expect(
     screen.queryByRole('button', { name: 'Sign out' }),
   ).not.toBeInTheDocument();
+});
+
+it('updates an open device panel with live readings and clears it when details access is revoked', async () => {
+  renderLive();
+  await advance();
+  const requestCount = requests.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: 'Device status' }));
+  const panel = screen.getByRole('dialog', { name: 'Device status' });
+  expect(panel).toHaveTextContent('-60 dBm');
+  expect(panel).toHaveTextContent('31.7 °C');
+  expect(requests.mock.calls).toHaveLength(requestCount);
+  statusBody = {
+    ...telemetry,
+    wifiRssi: -72,
+    temperature: 29,
+    relayActive: true,
+    observedAt: '2026-12-03T14:00:30Z',
+  };
+  await advance(30_000);
+  expect(panel).toHaveTextContent('-72 dBm');
+  expect(panel).toHaveTextContent('29.0 °C');
+  expect(panel).toHaveTextContent('Active');
+  sessionBody = {
+    ...session,
+    activeGate: { ...mockGate, permissions: ['read', 'control'] },
+  };
+  await advance(30_000);
+  expectDetailsHidden();
+  expect(panel).not.toBeInTheDocument();
 });
