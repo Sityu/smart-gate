@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { OpeningTime } from './OpeningTime';
@@ -114,11 +115,15 @@ it('shows full and partial opening types without inventing a type for older hist
       expect(screen.getAllByRole('listitem')).toHaveLength(3),
     );
     const rows = screen.getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('Partial open');
+    expect(
+      within(rows[0]).getByRole('img', { name: 'Partial open' }),
+    ).toBeVisible();
     expect(rows[0]).toHaveTextContent('Éva');
-    expect(rows[1]).toHaveTextContent('Full open');
+    expect(
+      within(rows[1]).getByRole('img', { name: 'Full open' }),
+    ).toBeVisible();
     expect(rows[1]).toHaveTextContent('alex@example.com');
-    expect(rows[2]).not.toHaveTextContent(/Partial open|Full open/);
+    expect(within(rows[2]).queryByRole('img')).not.toBeInTheDocument();
   } finally {
     fetcher.mockRestore();
   }

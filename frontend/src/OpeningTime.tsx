@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Footprints } from 'lucide-react';
+import { CarIcon } from './CarIcon';
 import { ApiError } from './api';
 import type { OpeningEntry } from './api';
 
@@ -181,10 +183,25 @@ export function OpeningTime({
                     {formatDate(new Date(entry.at))}
                   </time>
                   {entry.intent && (
-                    <span className="history-type">
-                      {entry.intent === 'pedestrian'
-                        ? 'Partial open'
-                        : 'Full open'}
+                    <span
+                      className="history-type"
+                      role="img"
+                      aria-label={
+                        entry.intent === 'pedestrian'
+                          ? 'Partial open'
+                          : 'Full open'
+                      }
+                      title={
+                        entry.intent === 'pedestrian'
+                          ? 'Partial open'
+                          : 'Full open'
+                      }
+                    >
+                      {entry.intent === 'pedestrian' ? (
+                        <Footprints size={22} aria-hidden="true" />
+                      ) : (
+                        <CarIcon />
+                      )}
                     </span>
                   )}
                 </div>
