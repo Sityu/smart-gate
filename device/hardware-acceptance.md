@@ -2,14 +2,20 @@
 
 ## STOP cancellation update — 2026-12-09, physical acceptance pending
 
-**The owner reports updating the Shelly script on 2026-12-09.** Bridge 2 readiness
-and the installed code have not yet been independently verified. The matching
-backend is not deployed; avoid app controls until the coordinated rollout is
-complete. Physical acceptance remains pending an explicitly arranged gate test.
-Earlier installed-script records below are historical.
+The owner installed the complete script and supplied its authenticated, read-only
+readiness response on 2026-12-09: `bridge:2`, `busy:false`, `delay_ms:9000`,
+`pulse_sec:0.5`. The agent independently confirmed device identity and that the
+readiness handler requires authentication; the successful response was obtained
+by the owner using curl's hidden password prompt.
 
-The proposed script 1 consists of [smart-gate.js](smart-gate.js) followed by
-[pedestrian-rpc-bridge.js](pedestrian-rpc-bridge.js). Replace the old script and
+Backend commit `6b5f391` is deployed as version
+`a6bf5f88-655c-4741-9d3a-9b97d64116ed`. The published frontend assets were preserved.
+All 196 simulated backend tests passed, including execution of the generated
+combined script. No physical gate commands were sent. Supervised physical
+acceptance and verification of startup configuration remain pending.
+
+Use the generated [complete script](smart-gate-complete.js) for script 1. It combines
+[smart-gate.js](smart-gate.js) and [pedestrian-rpc-bridge.js](pedestrian-rpc-bridge.js). Replace the old script and
 old bridge together; do not append the new core or bridge to an already registered
 copy. The reviewed export in `tests/fixtures/installed-pedestrian.txt` is unchanged.
 Read-only `Script.GatePedestrianStatus {id:1}` identifies the replacement as

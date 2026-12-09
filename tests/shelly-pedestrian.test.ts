@@ -27,12 +27,10 @@ function script() {
   let hold: string | null = null;
   let failSet = false;
   runInNewContext(
-    readFileSync(new URL('../device/smart-gate.js', import.meta.url), 'utf8') +
-      '\n' +
-      readFileSync(
-        new URL('../device/pedestrian-rpc-bridge.js', import.meta.url),
-        'utf8',
-      ),
+    readFileSync(
+      new URL('../device/smart-gate-complete.js', import.meta.url),
+      'utf8',
+    ),
     {
       print() {},
       Script: {

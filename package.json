@@ -24,7 +24,7 @@
     "build": "npm run build:auth && npm run build:frontend && wrangler deploy --dry-run --outdir dist",
     "deploy": "npm run build:auth && npm run build:frontend && wrangler deploy",
     "typecheck": "npm run build:auth && tsc --noEmit",
-    "test": "npm run build:auth && vitest run && vitest run --config vitest.workers.config.ts && vitest run --config vitest.shelly.config.ts && vitest run --config vitest.shelly-control.config.ts",
+    "test": "npm run device:check && npm run build:auth && vitest run && vitest run --config vitest.workers.config.ts && vitest run --config vitest.shelly.config.ts && vitest run --config vitest.shelly-control.config.ts",
     "test:workers": "npm run build:auth && vitest run --config vitest.workers.config.ts",
     "test:shelly": "npm run build:auth && vitest run --config vitest.shelly.config.ts && vitest run --config vitest.shelly-control.config.ts",
     "types": "wrangler types src/worker-configuration.d.ts --include-runtime=false",
@@ -36,7 +36,9 @@
     "build:auth": "esbuild src/auth/client.js --bundle --platform=browser --format=iife --minify --outfile=dist/auth-client.txt",
     "auth:setup": "tsx scripts/setup-browser-auth.ts",
     "auth:invite": "tsx scripts/auth-admin.ts",
-    "auth:revoke": "tsx scripts/auth-admin.ts --revoke"
+    "auth:revoke": "tsx scripts/auth-admin.ts --revoke",
+    "device:build": "tsx scripts/build-shelly.ts",
+    "device:check": "tsx scripts/build-shelly.ts --check"
   },
   "overrides": {
     "miniflare": {

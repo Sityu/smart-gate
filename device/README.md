@@ -1,4 +1,22 @@
-# Shelly mock and script export
+# Shelly script, mock and export tools
+
+## Complete script for script 1
+
+Use [smart-gate-complete.js](smart-gate-complete.js) when copying the gate script
+into the Shelly. It includes both the pulse logic and the RPC bridge. Replace the
+contents of script 1 with this whole file; do not append another bridge.
+
+This file is generated from `smart-gate.js` and `pedestrian-rpc-bridge.js`:
+
+```sh
+npm run device:build
+npm run device:check
+```
+
+Edit the source files and regenerate the combined file before committing. Backend
+tests reject a stale generated file and simulate the combined script itself.
+These commands only read/write local files and do not contact the Shelly.
+See [hardware acceptance](hardware-acceptance.md) for readiness and rollout status.
 
 The installed smartGate script was exported and verified on 2026-12-04.
 Appendix A of the project handoff remains a reconstruction; the private export
