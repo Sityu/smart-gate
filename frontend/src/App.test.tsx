@@ -674,14 +674,18 @@ describe('gate controls', () => {
   });
 });
 
-it('ages relative opening history and reveals the full Hungarian date on tap', async () => {
+it('ages relative opening history and keeps the full Hungarian date available', async () => {
   render(<App lastOpenedAt="2026-12-03T13:55:00Z" />);
   await advance();
   const history = screen.getByLabelText('Last opened');
   expect(history.querySelector('summary')).toHaveTextContent('5 minutes ago');
   fireEvent.click(history.querySelector('summary')!);
   expect(history.querySelector('details')).toHaveAttribute('open');
-  expect(history).toHaveTextContent('2026. 12. 03.');
+  expect(history).toHaveTextContent('Today');
+  expect(history.querySelector('li time')).toHaveAttribute(
+    'title',
+    expect.stringContaining('2026. 12. 03.'),
+  );
   await advance(60_000);
   expect(history.querySelector('summary')).toHaveTextContent('6 minutes ago');
 });
@@ -792,9 +796,20 @@ it.each(['offline', 'stale'])(
     fireEvent.click(screen.getByRole('button', { name: 'Device status' }));
     const panel = screen.getByRole('dialog', { name: 'Device status' });
     expect(panel).toHaveTextContent('Last-known readings');
+    expect(panel).toHaveTextContent(
+      scenario === 'offline'
+        ? 'Updated 10 minutes ago'
+        : 'Updated 5 minutes ago',
+    );
     expect(panel).toHaveTextContent('-67 dBm');
     expect(panel).toHaveTextContent(
       scenario === 'offline' ? 'Device offline' : 'Device status stale',
+    );
+    await advance(60_000);
+    expect(panel).toHaveTextContent(
+      scenario === 'offline'
+        ? 'Updated 11 minutes ago'
+        : 'Updated 6 minutes ago',
     );
   },
 );
@@ -809,6 +824,34 @@ it('shows unavailable device fields without inventing readings', async () => {
   expect(panel).toHaveTextContent('Status unknown');
   expect(panel).not.toHaveTextContent('dBm');
   expect(panel).not.toHaveTextContent('°C');
+  expect(panel).not.toHaveTextContent('Updated');
+});
+
+it('keeps only one header popup open when switching with keyboard-style clicks', async () => {
+  render(<App user={{ name: 'Alex' }} />);
+  await advance();
+  const history = document.querySelector('details')!;
+  const summary = history.querySelector('summary')!;
+  const device = screen.getByRole('button', { name: 'Device status' });
+  const account = screen.getByRole('button', { name: 'Account menu' });
+  fireEvent.click(summary);
+  await advance(1);
+  expect(history.open).toBe(true);
+  fireEvent.click(device);
+  await advance(1);
+  expect(history.open).toBe(false);
+  expect(screen.getByRole('dialog')).toBeVisible();
+  fireEvent.click(summary);
+  await advance(1);
+  expect(history.open).toBe(true);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.click(account);
+  await advance(1);
+  expect(history.open).toBe(false);
+  expect(account).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(device);
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  expect(device).toHaveAttribute('aria-expanded', 'true');
 });
 
 it('opens the same device panel from temperature and returns focus on dismissal', async () => {

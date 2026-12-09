@@ -14,18 +14,35 @@ const formatDate = (date: Date) =>
     hour12: false,
   });
 
+function dayLabel(date: Date, now: number) {
+  const today = new Date(now);
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString('hu-HU', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+}
+
 export function OpeningTime({
   date,
   openedBy,
   entries,
   loadHistory,
   onForbidden,
+  expanded,
+  onOpenChange,
 }: {
   date?: Date;
   openedBy?: string;
   entries?: OpeningEntry[];
   loadHistory?: (signal: AbortSignal) => Promise<OpeningEntry[]>;
   onForbidden?: () => void;
+  expanded?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [now, setNow] = useState(Date.now);
   const [open, setOpen] = useState(false);
@@ -126,17 +143,27 @@ export function OpeningTime({
             },
           ]
         : []));
+  const groups = new Map<string, OpeningEntry[]>();
+  for (const entry of history.slice(0, 10)) {
+    const label = dayLabel(new Date(entry.at), now);
+    const group = groups.get(label) ?? [];
+    group.push(entry);
+    groups.set(label, group);
+  }
   return (
     <details
       className="opening-time"
       ref={detailsRef}
+      open={expanded}
       onToggle={(event) => {
         const nextOpen = event.currentTarget.open;
         if (nextOpen) {
+          setNow(Date.now());
           setResult(null);
           if (historyRef.current) historyRef.current.scrollTop = 0;
         }
         setOpen(nextOpen);
+        onOpenChange?.(nextOpen);
       }}
     >
       <summary
@@ -175,43 +202,55 @@ export function OpeningTime({
             </button>
           </div>
         ) : history.length ? (
-          <ol>
-            {history.slice(0, 10).map((entry) => (
-              <li key={entry.id}>
-                <div className="history-opening">
-                  <time dateTime={entry.at}>
-                    {formatDate(new Date(entry.at))}
-                  </time>
-                  {entry.intent && (
-                    <span
-                      className="history-type"
-                      role="img"
-                      aria-label={
-                        entry.intent === 'pedestrian'
-                          ? 'Partial open'
-                          : 'Full open'
-                      }
-                      title={
-                        entry.intent === 'pedestrian'
-                          ? 'Partial open'
-                          : 'Full open'
-                      }
-                    >
-                      {entry.intent === 'pedestrian' ? (
-                        <Footprints size={22} aria-hidden="true" />
-                      ) : (
-                        <CarIcon />
+          Array.from(groups, ([label, entries]) => (
+            <section className="history-day" aria-label={label} key={label}>
+              <h3>{label}</h3>
+              <ol>
+                {entries.map((entry) => (
+                  <li key={entry.id}>
+                    <div className="history-opening">
+                      <time
+                        dateTime={entry.at}
+                        title={formatDate(new Date(entry.at))}
+                      >
+                        {new Date(entry.at).toLocaleTimeString('hu-HU', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: false,
+                        })}
+                      </time>
+                      {entry.intent && (
+                        <span
+                          className="history-type"
+                          role="img"
+                          aria-label={
+                            entry.intent === 'pedestrian'
+                              ? 'Partial open'
+                              : 'Full open'
+                          }
+                          title={
+                            entry.intent === 'pedestrian'
+                              ? 'Partial open'
+                              : 'Full open'
+                          }
+                        >
+                          {entry.intent === 'pedestrian' ? (
+                            <Footprints size={22} aria-hidden="true" />
+                          ) : (
+                            <CarIcon />
+                          )}
+                        </span>
                       )}
+                    </div>
+                    <span className="history-opener">
+                      Opened by{' '}
+                      {entry.by.name?.trim() || entry.by.email || 'Unknown'}
                     </span>
-                  )}
-                </div>
-                <span className="history-opener">
-                  Opened by{' '}
-                  {entry.by.name?.trim() || entry.by.email || 'Unknown'}
-                </span>
-              </li>
-            ))}
-          </ol>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))
         ) : (
           <p className="history-message">No recorded openings yet.</p>
         )}

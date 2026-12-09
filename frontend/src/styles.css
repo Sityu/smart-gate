@@ -232,6 +232,20 @@ h1 {
   margin: 4px 0 8px;
   font-size: 0.875rem;
 }
+.history-day h3 {
+  margin: 12px 0 4px;
+  color: #aeb8c9;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.device-details-freshness {
+  margin: -4px 0 12px;
+  color: #bcc3ce;
+  font-size: 0.75rem;
+}
+.device-details-freshness[data-current='false'] {
+  color: #e4bc79;
+}
 .history-date ol {
   list-style: none;
   margin: 0;

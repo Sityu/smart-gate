@@ -33,7 +33,7 @@ it('loads the latest ten entries only on opening and refreshes on reopening', as
   expect(loader).not.toHaveBeenCalled();
   await toggle(true);
   await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(10));
-  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('2026. 12. 03.');
+  expect(screen.getByRole('heading', { name: '2026. 12. 03.' })).toBeVisible();
   expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Éva');
   expect(screen.getAllByRole('listitem')[1]).toHaveTextContent(
     'alex@example.com',
@@ -42,6 +42,35 @@ it('loads the latest ten entries only on opening and refreshes on reopening', as
   await toggle(false);
   await toggle(true);
   await waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+});
+
+it('groups entries by local calendar day, including yesterday across a month boundary', async () => {
+  const now = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(new Date(2026, 11, 1, 0, 30).getTime());
+  try {
+    render(
+      <OpeningTime
+        entries={[
+          { ...entries[0], at: new Date(2026, 11, 1, 0, 10).toISOString() },
+          { ...entries[1], at: new Date(2026, 10, 30, 0, 5).toISOString() },
+          { ...entries[2], at: new Date(2026, 10, 29, 23, 55).toISOString() },
+        ]}
+      />,
+    );
+    await toggle(true);
+    const today = screen.getByRole('region', { name: 'Today' });
+    const yesterday = screen.getByRole('region', { name: 'Yesterday' });
+    const older = screen.getByRole('region', { name: '2026. 11. 29.' });
+    expect(today).toHaveTextContent('00:10');
+    expect(today).toHaveTextContent('Éva');
+    expect(yesterday).toHaveTextContent('00:05');
+    expect(yesterday).toHaveTextContent('alex@example.com');
+    expect(older).toHaveTextContent('23:55');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  } finally {
+    now.mockRestore();
+  }
 });
 
 it('offers a retry after failure and handles an empty history', async () => {

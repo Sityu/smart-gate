@@ -74,6 +74,17 @@ export function GateScreen({
   partialOpeningDurationMs?: number;
   recovery?: ReactNode;
 }) {
+  const [headerPopup, setHeaderPopup] = useState<
+    'device' | 'history' | 'account' | null
+  >(null);
+  function setPopupOpen(
+    popup: 'device' | 'history' | 'account',
+    open: boolean,
+  ) {
+    setHeaderPopup((current) =>
+      open ? popup : current === popup ? null : current,
+    );
+  }
   const [hint, setHint] = useState<{
     message: string;
     phase: typeof gate.animation.phase;
@@ -180,6 +191,8 @@ export function GateScreen({
           {showDetails && (
             <>
               <DeviceDetails
+                open={headerPopup === 'device'}
+                onOpenChange={(open) => setPopupOpen('device', open)}
                 observation={observation}
                 current={
                   !refreshing &&
@@ -201,6 +214,8 @@ export function GateScreen({
                 </dt>
                 <dd>
                   <OpeningTime
+                    expanded={headerPopup === 'history'}
+                    onOpenChange={(open) => setPopupOpen('history', open)}
                     date={
                       openedAt && !Number.isNaN(openedAt.getTime())
                         ? openedAt
@@ -223,7 +238,11 @@ export function GateScreen({
             <span className="account-name" title={userLabel}>
               {userLabel}
             </span>
-            <AccountMenu name={userLabel}>
+            <AccountMenu
+              name={userLabel}
+              open={headerPopup === 'account'}
+              onOpenChange={(open) => setPopupOpen('account', open)}
+            >
               {accountAction ?? (
                 <button className="account-link" disabled>
                   Sign out

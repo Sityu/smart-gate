@@ -13,6 +13,7 @@ let replyStatus = 202;
 let postError = 0;
 let partialSupported = true;
 let device = 'mock';
+let physicalControl = false;
 const posted: { path: string; options: RequestInit }[] = [];
 const commands = new Map<string, Record<string, unknown>>();
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   postError = 0;
   partialSupported = true;
   device = 'mock';
+  physicalControl = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: string, options: RequestInit = {}) => {
@@ -56,15 +58,16 @@ beforeEach(() => {
             device,
             simulated: device === 'mock',
             permissions: [
-              ...(allowed && device === 'mock'
+              ...(allowed && (device === 'mock' || physicalControl)
                 ? ['read', 'control']
                 : ['read']),
               ...(detailsAllowed ? ['details'] : []),
             ],
             capabilities: {
-              fullOpening: device === 'mock',
-              stop: device === 'mock',
-              partialOpening: device === 'mock' && partialSupported,
+              fullOpening: device === 'mock' || physicalControl,
+              stop: device === 'mock' || physicalControl,
+              partialOpening:
+                (device === 'mock' || physicalControl) && partialSupported,
             },
           },
           gates: [
@@ -105,8 +108,8 @@ beforeEach(() => {
         const body = JSON.parse(String(options.body));
         const command = {
           id,
-          gateId: 'mock',
-          simulated: true,
+          gateId: device,
+          simulated: device === 'mock',
           intent,
           state: replyStatus === 202 ? 'accepted' : 'rejected',
           reason: replyStatus === 409 ? 'COMMAND_BUSY' : null,
@@ -178,6 +181,7 @@ it.each(['Full opening', 'Partial opening'])(
     expect(screen.getByRole('status')).toHaveTextContent('Closing');
     expect(close).toHaveAccessibleName('STOP');
     await advance(28_000);
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(/^$/);
     for (const control of [full, partial])
       expect(control).toHaveAttribute('aria-disabled', 'false');
     expect(close).toHaveAttribute('aria-disabled', 'true');
@@ -275,7 +279,7 @@ it.each(['Full opening', 'Partial opening'])(
   },
 );
 
-it('sends a single partial-opening request, shows its acknowledgement and keeps STOP available for the 9.5-second sequence', async () => {
+it('sends a single partial-opening request, shows its acknowledgement and keeps STOP available during opening', async () => {
   render(<App mode="live" />);
   await advance();
   const foot = () => screen.getByRole('button', { name: /partial opening/i });
@@ -305,7 +309,7 @@ it('sends a single partial-opening request, shows its acknowledgement and keeps 
   expect(
     screen.getByLabelText('Last triggered').querySelector('summary'),
   ).toHaveAttribute('title', expect.stringContaining('Opened by Owner'));
-  await advance(3_750);
+  await advance(3_000);
   expect(
     Number(
       screen.getByTestId('sliding-gate-leaf').getAttribute('data-position'),
@@ -540,7 +544,7 @@ it('identifies a failed closing request as closing', async () => {
 });
 
 it.each([
-  ['Partial opening', 9_500, false],
+  ['Partial opening', 8_000, false],
   ['Full opening', 28_000, false],
   ['Partial opening', 2_000, true],
   ['Full opening', 2_000, true],
@@ -573,7 +577,7 @@ it.each([
 );
 
 it.each([
-  ['Partial opening', 9_500, 0, 0.22],
+  ['Partial opening', 8_000, 0, 0.22],
   ['Full opening', 28_000, 0, 1],
 ] as const)(
   'closes completed %s after %sms using control %s with one pulse',
@@ -1188,3 +1192,28 @@ it('keeps the newest local opening in the header across full, partial and STOP r
   await advance(1_000);
   expect(latest).toHaveAttribute('datetime', '2026-12-03T14:01:41.000Z');
 });
+
+it.each([
+  ['mock', 8_000],
+  ['shelly', 9_000],
+] as const)(
+  'finishes the %s partial-opening estimate after %i ms',
+  async (mode, duration) => {
+    device = mode;
+    physicalControl = true;
+    render(<App mode="live" />);
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name: 'Partial opening' }));
+    await advance(duration - 100);
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      'Opening · 1s',
+    );
+    expect(stop()).toHaveAccessibleName('STOP');
+    await advance(100);
+    expect(screen.getByLabelText('Gate illustration')).toHaveTextContent(
+      'Closes in 44s',
+    );
+    expect(stop()).toHaveAccessibleName('Close gate');
+    expect(posted).toHaveLength(1);
+  },
+);

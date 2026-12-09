@@ -108,8 +108,12 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
   useEffect(() => {
     if (sourceMismatch) revalidate();
   }, [sourceMismatch, revalidate]);
+  const partialOpeningDurationMs =
+    live.activeGate?.device === 'mock'
+      ? gateTimings.mockPartialOpeningMs
+      : gateTimings.partialOpeningMs;
   const animation = useGateAnimation({
-    partialOpeningMs: gateTimings.partialOpeningMs,
+    partialOpeningMs: partialOpeningDurationMs,
   });
   const [lastOpening, setLastOpening] = useState<'full_open' | 'pedestrian'>(
     () => (partialOpening.entry ? 'pedestrian' : 'full_open'),
@@ -268,7 +272,7 @@ function ConnectedScreen({ live }: { live: ReturnType<typeof useLiveGate> }) {
         simulate,
       }}
       canPedestrian={canPartial}
-      partialOpeningDurationMs={gateTimings.partialOpeningMs}
+      partialOpeningDurationMs={partialOpeningDurationMs}
       pedestrianSupported={
         live.activeGate?.capabilities.partialOpening ?? false
       }

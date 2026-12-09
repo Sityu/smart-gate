@@ -1,15 +1,18 @@
 import { Menu } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 export function AccountMenu({
   name,
   children,
+  open,
+  onOpenChange,
 }: {
   name: string;
   children: ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -20,12 +23,12 @@ export function AccountMenu({
         event.target instanceof Node &&
         !menuRef.current?.contains(event.target)
       )
-        setOpen(false);
+        onOpenChange(false);
     }
     function dismissOnEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       const focusInside = menuRef.current?.contains(document.activeElement);
-      setOpen(false);
+      onOpenChange(false);
       if (focusInside) triggerRef.current?.focus();
     }
     document.addEventListener('pointerdown', dismissOutside);
@@ -34,7 +37,7 @@ export function AccountMenu({
       document.removeEventListener('pointerdown', dismissOutside);
       document.removeEventListener('keydown', dismissOnEscape);
     };
-  }, [open]);
+  }, [open, onOpenChange]);
   return (
     <div className="account-menu" ref={menuRef}>
       <button
@@ -45,7 +48,7 @@ export function AccountMenu({
         aria-expanded={open}
         aria-controls={panelId}
         ref={triggerRef}
-        onClick={() => setOpen(!open)}
+        onClick={() => onOpenChange(!open)}
       >
         <Menu size={24} aria-hidden="true" />
       </button>

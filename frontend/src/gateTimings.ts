@@ -1,7 +1,8 @@
 export const gateTimings = {
   fullOpeningMs: 28_000,
   fullClosingMs: 28_000,
-  partialOpeningMs: 9_500,
+  partialOpeningMs: 9_000,
+  mockPartialOpeningMs: 8_000,
   demoPartialOpeningMs: 3_300,
   autoCloseDelayMs: 44_000,
   frameIntervalMs: 100,

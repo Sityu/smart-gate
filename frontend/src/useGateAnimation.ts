@@ -41,11 +41,13 @@ function frameAt(cycle: Cycle, now: number): GateFrame {
       seconds: Math.ceil((cycle.closingAt - now) / 1_000),
     };
   const closingDuration = cycle.target * gateTimings.fullClosingMs;
-  if (!closingDuration) return closed;
+  // Match the timer's absolute boundary; fractional travel can round when added to a timestamp.
+  if (!closingDuration || now >= cycle.closingAt + closingDuration)
+    return closed;
   const closing = (now - cycle.closingAt) / closingDuration;
   return {
     position: cycle.target * Math.max(0, 1 - closing),
-    phase: closing < 1 ? 'closing' : 'closed',
+    phase: 'closing',
     seconds: 0,
   };
 }

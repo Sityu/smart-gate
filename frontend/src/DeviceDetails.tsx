@@ -16,6 +16,18 @@ function formatDate(value?: string) {
   });
 }
 
+function readingAge(observedAt: string, now: number) {
+  const timestamp = Date.parse(observedAt);
+  if (!Number.isFinite(timestamp)) return 'Reading time unavailable';
+  const minutes = Math.max(0, Math.floor((now - timestamp) / 60_000));
+  if (minutes === 0) return 'Updated just now';
+  const unit = minutes < 60 ? 'minute' : minutes < 1440 ? 'hour' : 'day';
+  const amount = Math.floor(
+    minutes / (unit === 'minute' ? 1 : unit === 'hour' ? 60 : 1440),
+  );
+  return `Updated ${amount} ${unit}${amount === 1 ? '' : 's'} ago`;
+}
+
 export function DeviceDetails({
   observation,
   current,
@@ -23,6 +35,8 @@ export function DeviceDetails({
   serviceStatus,
   lastOpenedAt,
   openedBy,
+  open,
+  onOpenChange,
 }: {
   observation: GateObservation | null;
   current: boolean;
@@ -30,8 +44,10 @@ export function DeviceDetails({
   serviceStatus: string;
   lastOpenedAt?: string;
   openedBy?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(Date.now);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -45,27 +61,38 @@ export function DeviceDetails({
   const hasRssi = typeof rssi === 'number' && Number.isFinite(rssi);
 
   function close() {
-    setOpen(false);
+    onOpenChange(false);
     triggerRef.current?.focus();
   }
   function toggle(trigger: HTMLButtonElement) {
     triggerRef.current = trigger;
-    setOpen(!open);
+    setNow(Date.now());
+    onOpenChange(!open);
   }
   useEffect(() => {
     if (!open) return;
     panelRef.current?.focus();
+    const update = () => setNow(Date.now());
+    const timer = setInterval(update, 30_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
     function outside(event: PointerEvent) {
       if (
         event.target instanceof Node &&
         !rootRef.current?.contains(event.target)
       )
-        setOpen(false);
+        onOpenChange(false);
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       const focusInside = rootRef.current?.contains(document.activeElement);
-      setOpen(false);
+      onOpenChange(false);
       if (focusInside) triggerRef.current?.focus();
     }
     document.addEventListener('pointerdown', outside);
@@ -74,7 +101,7 @@ export function DeviceDetails({
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open]);
+  }, [open, onOpenChange]);
 
   const readings = [
     ['Connection', deviceStatus],
@@ -167,6 +194,16 @@ export function DeviceDetails({
                 ? 'Latest device readings'
                 : 'Last-known readings'}
           </p>
+          {telemetry && (
+            <p className="device-details-freshness" data-current={current}>
+              <time
+                dateTime={telemetry.observedAt}
+                title={formatDate(telemetry.observedAt)}
+              >
+                {readingAge(telemetry.observedAt, now)}
+              </time>
+            </p>
+          )}
           <dl>
             {readings.map(([label, value]) => (
               <div key={label}>
