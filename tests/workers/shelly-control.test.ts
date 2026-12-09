@@ -295,3 +295,52 @@ it('adds the details permission denied by default for existing sessions without 
   await evictDurableObject(auth);
   expect((await call('/api/v1/gates/main/history', session)).status).toBe(403);
 });
+
+it('includes partial openings in Shelly history and last-trigger status without letting STOP replace them', async () => {
+  const { session } = await connected();
+  await call(
+    '/api/v1/admin/gate-details',
+    undefined,
+    { email: 'reader@example.invalid', enabled: true },
+    true,
+  );
+  const full = await (
+    await call('/api/v1/gates/main/trigger', session, {
+      ...input(),
+      intent: 'full_open',
+    })
+  ).json<{ command: { id: string } }>();
+  const partial = await (
+    await call('/api/v1/gates/main/pedestrian', session, input())
+  ).json<{ command: { id: string; acknowledgedAt: string; state: string } }>();
+  expect(partial.command.state).toBe('acknowledged');
+  const expectedStatus = {
+    lastTriggeredAt: partial.command.acknowledgedAt,
+    lastTriggeredBy: { name: null, email: 'reader@example.invalid' },
+    gatePosition: 'unknown',
+  };
+  expect(
+    await (await call('/api/v1/gates/main/status', session)).json(),
+  ).toMatchObject(expectedStatus);
+  expect(
+    await (await call('/api/v1/gates/main/stop', session, input())).json(),
+  ).toMatchObject({ command: { state: 'acknowledged' } });
+  await evictDurableObject(env.GATE_CONNECTION.getByName('shelly'));
+  expect(
+    await (await call('/api/v1/gates/main/status', session)).json(),
+  ).toMatchObject(expectedStatus);
+  for (const id of ['main', 'shelly']) {
+    expect(
+      await (await call(`/api/v1/gates/${id}/openings`, session)).json(),
+    ).toMatchObject({
+      openings: [
+        {
+          id: partial.command.id,
+          intent: 'pedestrian',
+          at: partial.command.acknowledgedAt,
+        },
+        { id: full.command.id, intent: 'full_open' },
+      ],
+    });
+  }
+});

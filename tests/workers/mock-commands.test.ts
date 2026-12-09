@@ -642,9 +642,20 @@ it('pairs the last acknowledged opening with its opener, ignoring STOP and falli
     lastTriggeredAt: command.acknowledgedAt,
     lastTriggeredBy: { name: 'Éva', email: first.email },
   });
-  const next = await submit(second.session);
+  const next = await call(
+    '/api/v1/gates/mock/pedestrian',
+    { expiresAt: body().expiresAt },
+    second.session,
+    crypto.randomUUID(),
+  );
   const { command: nextCommand } = await next.json<{ command: Command }>();
   expect(nextCommand.state).toBe('acknowledged');
+  await call(
+    '/api/v1/gates/mock/stop',
+    { expiresAt: body().expiresAt },
+    first.session,
+    crypto.randomUUID(),
+  );
   expect(
     await (
       await call('/api/v1/gates/mock/status', undefined, first.session)
@@ -655,7 +666,7 @@ it('pairs the last acknowledged opening with its opener, ignoring STOP and falli
   });
 });
 
-it('returns the ten latest acknowledged openings while offline, excluding other commands before limiting', async () => {
+it('returns ten mixed openings while offline, filtering before limiting and breaking timestamp ties by insertion order', async () => {
   const path = '/api/v1/gates/mock/openings';
   expect((await call(path)).status).toBe(401);
   const first = await user(false, 'eva@example.invalid');
@@ -676,7 +687,7 @@ it('returns the ten latest acknowledged openings while offline, excluding other 
   const base = Date.now() - 100_000;
   await runInDurableObject(stub, (_instance, ctx) => {
     for (let i = 0; i < 75; i++) {
-      const at = new Date(base + i * 1000).toISOString();
+      const at = new Date(base + Math.floor(i / 2) * 1000).toISOString();
       const actor = i % 2 ? secondUser.user.id : firstUser.user.id;
       const email = i % 2 ? second.email : first.email;
       ctx.storage.sql.exec(
@@ -685,9 +696,26 @@ it('returns the ten latest acknowledged openings while offline, excluding other 
         actor,
         email,
         `key-${i}`,
-        i < 12 || i % 2 ? 'full_open' : 'stop',
+        i < 12
+          ? i % 2
+            ? 'pedestrian'
+            : 'full_open'
+          : i === 74
+            ? 'pedestrian'
+            : i % 2
+              ? 'pedestrian'
+              : 'stop',
         at,
-        i < 12 || i % 2 === 0 ? 'acknowledged' : i % 3 ? 'failed' : 'unknown',
+        i < 12 || i % 2 === 0
+          ? 'acknowledged'
+          : [
+              'failed',
+              'unknown',
+              'accepted',
+              'dispatching',
+              'rejected',
+              'expired',
+            ][Math.floor(i / 2) % 6],
         at,
         at,
         i === 74 ? null : at,
@@ -702,7 +730,8 @@ it('returns the ten latest acknowledged openings while offline, excluding other 
       const i = 11 - index;
       return {
         id: `entry-${i}`,
-        at: new Date(base + i * 1000).toISOString(),
+        intent: i % 2 ? 'pedestrian' : 'full_open',
+        at: new Date(base + Math.floor(i / 2) * 1000).toISOString(),
         by:
           i % 2
             ? { name: null, email: second.email }

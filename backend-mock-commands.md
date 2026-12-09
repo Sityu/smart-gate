@@ -34,14 +34,14 @@ Current permission is checked on each request and again before dispatch.
 
 ## Routes
 
-| Method | Path                            | Purpose / body                                                                                      |
-| ------ | ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| POST   | `/api/v1/gates/mock/trigger`    | Full opening: `{ "intent": "full_open", "expiresAt": "ISO timestamp" }`                             |
-| POST   | `/api/v1/gates/mock/stop`       | STOP: `{ "expiresAt": "ISO timestamp" }`                                                            |
-| POST   | `/api/v1/gates/mock/pedestrian` | Tracked rejection: `{ "expiresAt": "ISO timestamp" }`                                               |
-| GET    | `/api/v1/commands/:id`          | `{ "command": { … } }`, or 404                                                                      |
-| GET    | `/api/v1/gates/mock/openings`   | `{ "openings": [{ "id", "at", "by": { "name", "email" } }] }`, latest 10 acknowledged full openings |
-| GET    | `/api/v1/gates/mock/history`    | `{ "commands": [ … ] }`, newest 50 first                                                            |
+| Method | Path                            | Purpose / body                                                                                                        |
+| ------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/gates/mock/trigger`    | Full opening: `{ "intent": "full_open", "expiresAt": "ISO timestamp" }`                                               |
+| POST   | `/api/v1/gates/mock/stop`       | STOP: `{ "expiresAt": "ISO timestamp" }`                                                                              |
+| POST   | `/api/v1/gates/mock/pedestrian` | Tracked rejection: `{ "expiresAt": "ISO timestamp" }`                                                                 |
+| GET    | `/api/v1/commands/:id`          | `{ "command": { … } }`, or 404                                                                                        |
+| GET    | `/api/v1/gates/mock/openings`   | `{ "openings": [{ "id", "at", "intent", "by": { "name", "email" } }] }`, latest 10 acknowledged full/partial openings |
+| GET    | `/api/v1/gates/mock/history`    | `{ "commands": [ … ] }`, newest 50 first                                                                              |
 
 All POSTs require `Content-Type: application/json`, exact same-origin `Origin`,
 and `Idempotency-Key: <UUID>`. Browser fetch supplies Origin automatically.
@@ -187,11 +187,12 @@ on new admission. Capacity is 10,000 retained commands per gate; exhaustion
 returns `COMMAND_STORAGE_FULL` without a pulse. A previously pruned request's
 unchanged expiry is already past, so it still cannot replay a pulse.
 
-Browser status `lastTriggeredAt` is the latest **acknowledged full-opening request**
+Browser status `lastTriggeredAt` is the latest **acknowledged full or partial opening request**
 timestamp in retained history, otherwise null. It is not a last-opened timestamp.
-STOP, pedestrian, failed and unknown outcomes do not update it. Physical position
+STOP, failed and unknown outcomes do not update it. Physical position
 remains unknown. When telemetry is unavailable, the status route still returns
 its established offline/error response; history and command lookup remain usable.
+Without `details` permission, last-trigger metadata remains null.
 The developer-reader status response is unchanged.
 
 ## Verification
@@ -255,12 +256,15 @@ invented when opening history is absent. This is available only through the
 existing authenticated browser status route; developer-token telemetry is unchanged.
 
 The browser-only `GET /api/v1/gates/mock/openings` endpoint returns the latest 10
-retained acknowledged `full_open` commands, ordered by acknowledgement time (then
+retained acknowledged `full_open` and `pedestrian` commands, ordered by acknowledgement time (then
 insertion order), newest first. Filtering happens before the limit, so STOP,
 failed, expired and unknown outcomes cannot hide older successful requests.
 `at` is the acknowledgement timestamp; `by.name` resolves the user's current saved
 name, or null, and `by.email` is the actor email recorded with the command.
-Session/read permission is required, queries are rejected, and responses are
+Each entry includes `intent` (`full_open` or `pedestrian`). The same contract applies
+to `/api/v1/gates/main/openings` and the active device alias. Existing retained
+pedestrian entries become visible without migration; pruned records cannot be recovered.
+Session/read and `details` permission are required, queries are rejected, and responses are
 `Cache-Control: no-store`. The endpoint works without device telemetry and returns
 an empty list if no qualifying history exists. It does not expose physical gate
 position or openings initiated by a remote control.

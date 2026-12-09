@@ -51,6 +51,7 @@ export type CommandGateway = {
     Array<{
       id: string;
       at: string;
+      intent: 'full_open' | 'pedestrian';
       by: { name: string | null; email: string };
     }>
   >;

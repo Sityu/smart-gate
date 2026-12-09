@@ -71,9 +71,10 @@ export default {
               ),
             ),
           );
-          return openings.map(({ id, at, userId, email }) => ({
+          return openings.map(({ id, at, intent, userId, email }) => ({
             id,
             at,
+            intent,
             by: { name: names.get(userId) ?? null, email },
           }));
         },

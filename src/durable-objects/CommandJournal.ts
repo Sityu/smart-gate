@@ -79,15 +79,21 @@ export class CommandJournal {
     return (
       this.sql
         .exec<{ at: string; userId: string; email: string }>(
-          "SELECT acknowledged_at AS at, actor_id AS userId, actor_email AS email FROM commands WHERE intent='full_open' AND state='acknowledged' AND acknowledged_at IS NOT NULL ORDER BY acknowledged_at DESC, rowid DESC LIMIT 1",
+          "SELECT acknowledged_at AS at, actor_id AS userId, actor_email AS email FROM commands WHERE intent IN ('full_open', 'pedestrian') AND state='acknowledged' AND acknowledged_at IS NOT NULL ORDER BY acknowledged_at DESC, rowid DESC LIMIT 1",
         )
         .toArray()[0] ?? null
     );
   }
   openings() {
     return this.sql
-      .exec<{ id: string; at: string; userId: string; email: string }>(
-        "SELECT id, acknowledged_at AS at, actor_id AS userId, actor_email AS email FROM commands WHERE intent='full_open' AND state='acknowledged' AND acknowledged_at IS NOT NULL ORDER BY acknowledged_at DESC, rowid DESC LIMIT 10",
+      .exec<{
+        id: string;
+        at: string;
+        intent: 'full_open' | 'pedestrian';
+        userId: string;
+        email: string;
+      }>(
+        "SELECT id, intent, acknowledged_at AS at, actor_id AS userId, actor_email AS email FROM commands WHERE intent IN ('full_open', 'pedestrian') AND state='acknowledged' AND acknowledged_at IS NOT NULL ORDER BY acknowledged_at DESC, rowid DESC LIMIT 10",
       )
       .toArray();
   }
