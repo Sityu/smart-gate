@@ -219,33 +219,37 @@ export function OpeningTime({
                           hour12: false,
                         })}
                       </time>
-                      {entry.intent && (
-                        <span
-                          className="history-type"
-                          role="img"
-                          aria-label={
-                            entry.intent === 'pedestrian'
-                              ? 'Partial open'
-                              : 'Full open'
-                          }
-                          title={
-                            entry.intent === 'pedestrian'
-                              ? 'Partial open'
-                              : 'Full open'
-                          }
-                        >
-                          {entry.intent === 'pedestrian' ? (
-                            <Footprints size={22} aria-hidden="true" />
-                          ) : (
-                            <CarIcon />
-                          )}
-                        </span>
-                      )}
+                      <span className="history-opener">
+                        Opened by{' '}
+                        {entry.by.name?.trim() || entry.by.email || 'Unknown'}
+                      </span>
                     </div>
-                    <span className="history-opener">
-                      Opened by{' '}
-                      {entry.by.name?.trim() || entry.by.email || 'Unknown'}
-                    </span>
+                    {entry.intent && (
+                      <span
+                        className="history-type"
+                        role="img"
+                        aria-label={
+                          entry.intent === 'pedestrian'
+                            ? 'Partial open'
+                            : 'Full open'
+                        }
+                        title={
+                          entry.intent === 'pedestrian'
+                            ? 'Partial open'
+                            : 'Full open'
+                        }
+                      >
+                        {entry.intent === 'pedestrian' ? (
+                          <Footprints
+                            size={28}
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <CarIcon />
+                        )}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ol>

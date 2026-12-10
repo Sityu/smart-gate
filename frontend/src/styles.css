@@ -252,18 +252,15 @@ h1 {
   padding: 0;
 }
 .history-date li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
   padding: 10px 0;
   border-top: 1px solid #ffffff12;
 }
 .history-date time {
   white-space: nowrap;
-}
-.history-opening {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
 }
 .history-type {
   display: inline-flex;
@@ -271,7 +268,7 @@ h1 {
   justify-content: center;
   flex-shrink: 0;
   width: 44px;
-  height: 26px;
+  height: 44px;
   color: #c3d7ff;
 }
 .history-type .car-scene {
@@ -853,7 +850,7 @@ h1 {
     grid-template-columns: 17px auto;
   }
   .temperature-summary svg,
-  .last-opened svg {
+  .last-opened dt > svg {
     width: 17px;
     height: 17px;
   }
