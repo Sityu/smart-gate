@@ -132,6 +132,11 @@ on details access. The backend enforces access; see the
 
 ## Deployment verification
 
+Current live URL: <https://smart-gate.access-hub.workers.dev>. The account subdomain
+changed on 2026-12-04; both household users need fresh passkey enrollment. See
+[User invitations](../invitations.md) for the administrator steps. The verification
+record below describes the earlier deployment at its original URL.
+
 Deployed 2026-12-03 to `https://smart-gate.sandorfi-istvan.workers.dev`, version
 `42982f67-8ad2-4913-823c-787174a25f4b`. The complete project check passed: 56 Node,
 51 Workers and 46 frontend tests, lint, formatting, TypeScript and build checks.
